@@ -9,6 +9,7 @@
 import re
 from typing import TYPE_CHECKING, Any, cast
 
+import cspyce
 import oops
 
 import metadata_tools.bodies as bodies_mod
@@ -76,17 +77,62 @@ def bounding_boxes(record: 'Record',
             for name, entry in full.items() if entry['inside']}
 
 #===============================================================================
-def missing_pointing(error: BaseException) -> bool:
+# The phrase by which SPICE names the C-kernel structure whose data is missing.
+_CK_STRUCTURE = re.compile(r'CK\s+file\s+containing\s+data\s+for\s+instrument\s+or'
+                           r'\s+structure\s+(-?\d+)')
+
+
+def missing_pointing(error: BaseException, observation: Any) -> bool:
     """Whether an error from SPICE means that the observation has no pointing.
+
+    SPICE(CKINSUFFDATA) comes only from a C-kernel lookup of a camera or
+    spacecraft frame, so it always means missing pointing. SPICE(NOFRAMECONNECT)
+    means missing pointing only when it names a C-kernel structure of the
+    observing spacecraft, whose NAIF ID is the structure's ID divided by 1000
+    (e.g., -82000 for Cassini, -82). Any other NOFRAMECONNECT, such as one from
+    a body or ring frame whose kernel is missing, is a configuration error, and
+    returns False so that it is raised whether or not the observation has
+    pointing.
 
     Parameters:
         error: An error raised while computing an observation's geometry.
+        observation: The observation; its path names the observing spacecraft.
 
     Returns:
-        True if it reports C-kernel data missing for the time of the observation.
+        True if it reports C-kernel data missing for the observation's
+        spacecraft at the time of the observation.
     """
     message = str(error)
-    return 'SPICE(NOFRAMECONNECT)' in message or 'SPICE(CKINSUFFDATA)' in message
+    if 'SPICE(CKINSUFFDATA)' in message:
+        return True
+    if 'SPICE(NOFRAMECONNECT)' not in message:
+        return False
+    match = _CK_STRUCTURE.search(message)
+    if match is None:
+        return False
+    spacecraft = _spacecraft_code(observation)
+
+    # An observer that SPICE cannot name leaves the C-kernel frame unchecked
+    return spacecraft is None or int(int(match[1]) / 1000) == spacecraft
+
+#===============================================================================
+def _spacecraft_code(observation: Any) -> int | None:
+    """The NAIF ID of the observing spacecraft, or None if SPICE cannot name it.
+
+    Parameters:
+        observation: The observation.
+
+    Returns:
+        The NAIF ID of the body that the observation's path follows.
+    """
+    path = getattr(observation, 'path', None)
+    path_id = path if isinstance(path, str) else getattr(path, 'path_id', None)
+    if not path_id:
+        return None
+    try:
+        return int(cspyce.bods2c(path_id))
+    except (KeyError, ValueError):
+        return None
 
 #===============================================================================
 def _inventory(record: 'Record', bodies: list[str] | dict[str, Any],
@@ -120,7 +166,7 @@ def _inventory(record: 'Record', bodies: list[str] | dict[str, Any],
     except (OSError, RuntimeError) as e:
         # If no C-kernel data for this observation, proceed with a warning and set the
         # pointing_available flag.
-        if missing_pointing(e):
+        if missing_pointing(e, record.observation):
             logger.warning(str(e))
             record.pointing_available = False
         # Other kinds of errors are genuine bugs.
