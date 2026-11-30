@@ -141,7 +141,7 @@ def prep_row(record: 'Record', prefixes: list[str], backplane: Any,
             try:
                 values = column_backplane.evaluate(event_key)
             except (OSError, RuntimeError) as error:
-                if not bodies_select.missing_pointing(error):
+                if not bodies_select.missing_pointing(error, record.observation):
                     raise
                 values = oops.Scalar(0., True)
                 null_flag = True

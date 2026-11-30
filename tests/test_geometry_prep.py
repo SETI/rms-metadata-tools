@@ -2,6 +2,7 @@
 # tests/test_geometry_prep.py: prep_row + append_body_prefix (fake Backplane).
 ################################################################################
 """Tests for prep_row and append_body_prefix using the conftest FakeBackplane."""
+import types
 from collections.abc import Callable
 from typing import Any
 
@@ -26,7 +27,8 @@ def _record(record_stub: Callable[..., Record], pointing: bool = True,
     Returns:
         The attribute-only Record stub.
     """
-    return record_stub(pointing_available=pointing, sampling=sampling)
+    return record_stub(pointing_available=pointing, sampling=sampling,
+                       observation=types.SimpleNamespace(path='CASSINI'))
 
 
 def _phase_cols(make_column: Callable[..., Any],
@@ -172,7 +174,14 @@ def test_pointing_unavailable_writes_null_row(
     assert rows[0][-1] == '-999.000,-999.000'
 
 
-_NO_POINTING = RuntimeError('SPICE(NOFRAMECONNECT) -- sxform -- insufficient information')
+# What SPICE says when the C kernel of a Cassini camera is missing
+_NO_POINTING = RuntimeError(
+    'SPICE(NOFRAMECONNECT) -- sxform -- At epoch 4.1E+07 TDB, there is insufficient '
+    'information available to transform from reference frame 1 (J2000) to reference '
+    'frame -82361 (CASSINI_ISS_WAC). Frame CASSINI_ISS_WAC could be transformed to '
+    'frame -82000 (CASSINI_SC_COORD). The latter is a CK frame; a CK file containing '
+    'data for instrument or structure -82000 at the epoch shown above, as well as a '
+    'corresponding SCLK kernel, must be loaded in order to use this frame.')
 
 
 def test_without_pointing_a_gridless_quantity_is_still_written(
@@ -223,6 +232,24 @@ def test_without_pointing_any_other_error_is_raised(
     """Only the errors of missing pointing are taken to mean a null."""
     fake_backplane.evaluations[('phase_angle', 'IO')] = RuntimeError('something else')
     with pytest.raises(RuntimeError, match='something else'):
+        prep.prep_row(_record(record_stub, pointing=False), ['"vol"', '"file"'],
+                      fake_backplane, None, _phase_cols(make_column), primary='JUPITER',
+                      target='IO')
+
+
+def test_without_pointing_a_frame_error_of_a_body_is_raised(
+        exists_true: None, record_stub: Callable[..., Record], fake_backplane: Any,
+        make_column: Callable[..., Any]) -> None:
+    """A NOFRAMECONNECT that does not name the spacecraft's C kernel is raised.
+
+    It comes from a missing frame kernel, not from missing pointing, so it is
+    not nulled even when the observation has no pointing.
+    """
+    error = RuntimeError('SPICE(NOFRAMECONNECT) -- sxform -- insufficient information '
+                         'available to transform from reference frame 1 (J2000) to '
+                         'reference frame 1400010 (IO_RING_FRAME).')
+    fake_backplane.evaluations[('phase_angle', 'IO')] = error
+    with pytest.raises(RuntimeError, match='IO_RING_FRAME'):
         prep.prep_row(_record(record_stub, pointing=False), ['"vol"', '"file"'],
                       fake_backplane, None, _phase_cols(make_column), primary='JUPITER',
                       target='IO')
