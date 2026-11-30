@@ -75,6 +75,12 @@ $END_IF
     be numerically greater than the maximum. If the ring plane does not fall
     within the field of view, values of the NULL_CONSTANT appear in the table.
 
+    Gridded quantities are evaluated only at the sampled pixels, so a
+    tabulated maximum can fall short of the true maximum within the field of
+    view, and a tabulated minimum can exceed the true minimum. The difference
+    is largest where a quantity changes rapidly from pixel to pixel, as it
+    does when the ring plane is seen nearly edge-on.
+
     Occasionally, SPICE pointing information is unavailable for the time at
     which an observation was taken. When this situation occurs, every quantity
     in the row that depends on the pointing holds the NULL_CONSTANT; gridless
