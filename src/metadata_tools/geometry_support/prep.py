@@ -134,6 +134,11 @@ def prep_row(record: 'Record', prefixes: list[str], backplane: Any,
             values: Any = oops.Scalar(0., True)
         elif record.pointing_available:
             values = column_backplane.evaluate(event_key)
+        elif event_key[0] in record.unpointed_backplanes:
+            # Without pointing, a backplane function that has already failed for
+            # want of it would fail again, whatever its body, so it is not tried
+            values = oops.Scalar(0., True)
+            null_flag = True
         else:
             # Without pointing, a gridless quantity, which depends only on the
             # paths of the observer, the body and the Sun, can still be computed;
@@ -143,6 +148,7 @@ def prep_row(record: 'Record', prefixes: list[str], backplane: Any,
             except (OSError, RuntimeError) as error:
                 if not bodies_select.missing_pointing(error, record.observation):
                     raise
+                record.unpointed_backplanes.add(event_key[0])
                 values = oops.Scalar(0., True)
                 null_flag = True
 
