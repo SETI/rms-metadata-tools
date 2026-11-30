@@ -28,7 +28,8 @@ def _record(record_stub: Callable[..., Record], pointing: bool = True,
         The attribute-only Record stub.
     """
     return record_stub(pointing_available=pointing, sampling=sampling,
-                       observation=types.SimpleNamespace(path='CASSINI'))
+                       observation=types.SimpleNamespace(path='CASSINI'),
+                       unpointed_backplanes=set())
 
 
 def _phase_cols(make_column: Callable[..., Any],
@@ -224,6 +225,38 @@ def test_without_pointing_a_null_is_not_unit_converted(
                          fake_backplane, None, [column], primary='JUPITER', target='IO',
                          allow_zero_rows=False)
     assert rows[0][-1] == '-999.00000,-999.00000'
+
+
+def test_without_pointing_a_backplane_that_needs_it_is_tried_once(
+        exists_true: None, record_stub: Callable[..., Record], fake_backplane: Any,
+        make_column: Callable[..., Any]) -> None:
+    """Once a backplane function fails for want of pointing, it is not tried again.
+
+    Its later columns, for any body, are null without being evaluated, while a
+    gridless function is still evaluated each time.
+    """
+    calls: list[tuple[Any, ...]] = []
+    evaluate = fake_backplane.evaluate
+
+    def _counting(key: tuple[Any, ...]) -> Any:
+        calls.append(key)
+        return evaluate(key)
+
+    fake_backplane.evaluate = _counting
+    for body in ('IO', 'EUROPA'):
+        fake_backplane.evaluations[('phase_angle', body)] = _NO_POINTING
+        fake_backplane.evaluations[('center_phase_angle', body)] = oops.Scalar(0.5, False)
+    columns = [make_column(key=(name, body), names=[name.upper() + '_' + body],
+                           valid_minimum=0., valid_maximum=180.)
+               for body in ('IO', 'EUROPA')
+               for name in ('phase_angle', 'center_phase_angle')]
+    record = _record(record_stub, pointing=False)
+    rows = prep.prep_row(record, ['"vol"', '"file"'], fake_backplane, None, columns,
+                         primary='JUPITER', target='IO', allow_zero_rows=False)
+    assert calls == [('phase_angle', 'IO'), ('center_phase_angle', 'IO'),
+                     ('center_phase_angle', 'EUROPA')]
+    assert record.unpointed_backplanes == {'phase_angle'}
+    assert rows[0][-4:] == ['-999.000', '  28.648', '-999.000', '  28.648']
 
 
 def test_without_pointing_any_other_error_is_raised(

@@ -39,6 +39,9 @@ class Record:
       field of view.
     - ``inventory``: the bodies in the field of view; empty, with
       ``pointing_available`` set to False, when SPICE pointing is unavailable.
+    - ``unpointed_backplanes``: the backplane functions found, in a record without
+      pointing, to need it; ``prep_row`` nulls their later columns
+      without evaluating them.
     - ``bodies``: the bodies to tabulate, and ``blocker``: the target, when it is
       in the field of view and can block or shadow the others, else None.
     - ``boxes``: the bounding box of each tabulated body that is in the field
@@ -79,6 +82,7 @@ class Record:
         self.sampling = sampling
         self.body_samples = body_samples
         self.pointing_available = True
+        self.unpointed_backplanes: set[str] = set()
 
         # Set up planet-based geometry
         self.bodies: list[str] = []
