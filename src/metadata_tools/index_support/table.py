@@ -93,7 +93,10 @@ class IndexTable(com.Table):
         create_primary = index_name == primary_index_name
 
         # The data labels' suffix, as the host's glob spells it; New Horizons
-        # labels, for one, are lower case.
+        # labels, for one, are lower case. Finding the label for a data file
+        # belongs eventually in a shared library function that pdsparser and
+        # this package can both use; pdsparser's own fallback reads the data
+        # file first and returns only the label's text, not its path.
         suffix = '.LBL'
         if glob and '.' in glob:
             suffix = '.' + glob.rpartition('.')[2]
