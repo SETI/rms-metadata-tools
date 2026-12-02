@@ -20,6 +20,9 @@ from metadata_tools.config import get_index_config
 
 from . import key_fns as _key_fns
 
+# PDS3 placeholder strings, which stand for a missing value in a numeric column.
+_PLACEHOLDERS = frozenset({'N/A', 'UNK', 'NULL'})
+
 
 ################################################################################
 # IndexTable class
@@ -89,6 +92,15 @@ class IndexTable(com.Table):
         # then this is the primary index.
         create_primary = index_name == primary_index_name
 
+        # The data labels' suffix, as the host's glob spells it; New Horizons
+        # labels, for one, are lower case. Finding the label for a data file
+        # belongs eventually in a shared library function that pdsparser and
+        # this package can both use; pdsparser's own fallback reads the data
+        # file first and returns only the label's text, not its path.
+        suffix = '.LBL'
+        if glob and '.' in glob:
+            suffix = '.' + glob.rpartition('.')[2]
+
         # If there is a primary file, read it and build the file list
         if not create_primary:
             self.primary_index_label_path = self.metadata_dir/(primary_index_name + '.lbl')
@@ -104,11 +116,11 @@ class IndexTable(com.Table):
                 for primary_row_dict in primary_row_dicts]
 
             for i in range(len(self.files)):
-                self.files[i] = self.input_dir/self.files[i].with_suffix('.LBL')
+                self.files[i] = self.input_dir/self.files[i].with_suffix(suffix)
 
         # Otherwise, build the file list from the directory tree
         else:
-            self.files = list(self.input_dir.rglob('*.LBL'))
+            self.files = list(self.input_dir.rglob('*' + suffix))
 
         # Initialize the logger
         com.init_logger(self.output_dir, 'index')
@@ -264,6 +276,10 @@ class IndexTable(com.Table):
         if value is None:
             value = nullval
 
+        # A PDS3 placeholder such as "N/A" in a numeric column becomes its null.
+        if column_stub['FORMAT'].strip('"')[0] != 'A':
+            value = IndexTable._null_placeholders(value, nullval, key)
+
         # A real check (not an assert, which `python -O` strips): if no null
         # constant is defined, a None value cannot be represented in the table.
         if value is None:
@@ -272,6 +288,34 @@ class IndexTable(com.Table):
         # If valid value, mark this column as used
         if value != nullval:
             self.usage[key] = True
+
+        return value
+
+    #===========================================================================
+    @staticmethod
+    def _null_placeholders(value: Any, nullval: Any, name: str) -> Any:
+        """Replace each PDS3 placeholder string in a numeric value by the null.
+
+        Parameters:
+            value: The value, or a list or tuple of values.
+            nullval: The column's null constant.
+            name: Column name, for the error message.
+
+        Returns:
+            The value, with any placeholder ("N/A", "UNK" or "NULL") replaced.
+
+        Raises:
+            ValueError: If a placeholder is found and the column has no null
+                constant.
+        """
+        if isinstance(value, (list, tuple)):
+            return [IndexTable._null_placeholders(item, nullval, name)
+                    for item in value]
+
+        if isinstance(value, str) and value.strip().upper() in _PLACEHOLDERS:
+            if nullval is None:
+                raise ValueError('Null constant needed for %s.' % name)
+            return nullval
 
         return value
 
@@ -327,7 +371,8 @@ class IndexTable(com.Table):
         # Check for a known null key in column stub, in priority order.
         nullval = None
         for key in nullkeys:
-            if nullval := pds3_table.old_lookup(key, colnum):
+            nullval = pds3_table.old_lookup(key, colnum)
+            if nullval is not None:
                 break
 
         return nullval

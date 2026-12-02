@@ -91,6 +91,18 @@ def test_get_null_value_lower_priority_key_when_only_one_present() -> None:
     assert IndexTable._get_null_value(table, 1) == 'N/A'
 
 
+def test_get_null_value_zero_wins() -> None:
+    """A null constant of 0 is kept, though a lower-priority keyword follows it."""
+    table = FakePds3Table([{'NULL_CONSTANT': 0, 'UNKNOWN_CONSTANT': -1}])
+    assert IndexTable._get_null_value(table, 1) == 0
+
+
+def test_get_null_value_zero_alone() -> None:
+    """A null constant of 0 that is the only null keyword is not lost."""
+    table = FakePds3Table([{'NULL_CONSTANT': 0}])
+    assert IndexTable._get_null_value(table, 1) == 0
+
+
 def test_get_null_value_none_when_no_keys() -> None:
     """A column with no null keywords yields None."""
     table = FakePds3Table([{}])
@@ -153,7 +165,7 @@ def _table_with_stub(stub: Any) -> Any:
 def test_index_one_value_builtin_key_function(monkeypatch: pytest.MonkeyPatch) -> None:
     """A NAME with a built-in key function uses it (VOLUME_ID -> get_volume_id)."""
     table = _table_with_stub(None)
-    stub = {'NAME': 'VOLUME_ID', 'NULL_CONSTANT': '-'}
+    stub = {'NAME': 'VOLUME_ID', 'FORMAT': 'A7', 'NULL_CONSTANT': '-'}
     monkeypatch.setattr(get_host_config(),
                         'get_volume_id', lambda p: 'GO_0042')
     value = table._index_one_value(stub, FCPath('/x/GO_0042/a.lbl'), {})
@@ -163,7 +175,7 @@ def test_index_one_value_builtin_key_function(monkeypatch: pytest.MonkeyPatch) -
 def test_index_one_value_config_key_function(monkeypatch: pytest.MonkeyPatch) -> None:
     """A key__<name> function in the index config computes the value."""
     table = _table_with_stub(None)
-    stub = {'NAME': 'SPECIAL', 'NULL_CONSTANT': '-'}
+    stub = {'NAME': 'SPECIAL', 'FORMAT': 'A8', 'NULL_CONSTANT': '-'}
     monkeypatch.setattr(get_index_config(), 'key__special',
                         lambda path, d: 'computed', raising=False)
     value = table._index_one_value(stub, FCPath('/x/a.lbl'), {})
@@ -173,7 +185,7 @@ def test_index_one_value_config_key_function(monkeypatch: pytest.MonkeyPatch) ->
 def test_index_one_value_raw_label_value() -> None:
     """A plain label keyword returns its raw value and marks the column used."""
     table = _table_with_stub(None)
-    stub = {'NAME': 'EXPOSURE', 'NULL_CONSTANT': '-'}
+    stub = {'NAME': 'EXPOSURE', 'FORMAT': 'I3', 'NULL_CONSTANT': -1}
     value = table._index_one_value(stub, FCPath('/x/a.lbl'), {'EXPOSURE': 12})
     assert value == 12
     assert table.usage['EXPOSURE'] is True
@@ -193,7 +205,7 @@ def test_index_one_value_set_keeps_order_and_duplicates() -> None:
 def test_index_one_value_missing_becomes_null() -> None:
     """A missing keyword falls back to the column's null constant."""
     table = _table_with_stub(None)
-    stub = {'NAME': 'MISSING', 'NULL_CONSTANT': 'NULLVAL'}
+    stub = {'NAME': 'MISSING', 'FORMAT': 'A7', 'NULL_CONSTANT': 'NULLVAL'}
     value = table._index_one_value(stub, FCPath('/x/a.lbl'), {})
     assert value == 'NULLVAL'
 
@@ -201,7 +213,7 @@ def test_index_one_value_missing_becomes_null() -> None:
 def test_index_one_value_none_result_becomes_null(monkeypatch: pytest.MonkeyPatch) -> None:
     """A key function returning None falls back to the null constant."""
     table = _table_with_stub(None)
-    stub = {'NAME': 'SPECIAL', 'NULL_CONSTANT': 'NULLVAL'}
+    stub = {'NAME': 'SPECIAL', 'FORMAT': 'A7', 'NULL_CONSTANT': 'NULLVAL'}
     monkeypatch.setattr(get_index_config(), 'key__special',
                         lambda path, d: None, raising=False)
     value = table._index_one_value(stub, FCPath('/x/a.lbl'), {})
@@ -212,11 +224,52 @@ def test_index_one_value_none_without_null_constant_raises(
         monkeypatch: pytest.MonkeyPatch) -> None:
     """None with no null constant raises ValueError (not a -O-stripped assert)."""
     table = _table_with_stub(None)
-    stub = {'NAME': 'SPECIAL', 'NULL_CONSTANT': None}
+    stub = {'NAME': 'SPECIAL', 'FORMAT': 'A7', 'NULL_CONSTANT': None}
     monkeypatch.setattr(get_index_config(), 'key__special',
                         lambda path, d: None, raising=False)
     with pytest.raises(ValueError, match='Null constant needed'):
         table._index_one_value(stub, FCPath('/x/a.lbl'), {})
+
+
+@pytest.mark.parametrize('label_value', ['"N/A"', "'N/A'", 'UNK', '"UNK"', 'NULL'])
+def test_index_one_value_placeholder_in_numeric_column_becomes_null(
+        label_value: str) -> None:
+    """A PDS3 placeholder in a numeric column is replaced by the column's null."""
+    table = _table_with_stub(None)
+    label_dict = PdsLabel.from_string(
+        'PDS_VERSION_ID = PDS3\nEXPOSURE = %s\nEND\n' % label_value).as_dict()
+    stub = {'NAME': 'EXPOSURE', 'FORMAT': 'F8.2', 'ITEMS': None, 'NULL_CONSTANT': 0}
+    value = table._index_one_value(stub, FCPath('/x/a.lbl'), label_dict)
+    assert value == 0
+    assert IndexTable._format_column(stub, value) == '    0.00'
+    assert 'EXPOSURE' not in table.usage
+
+
+def test_index_one_value_placeholder_element_becomes_null() -> None:
+    """A placeholder among the elements of a numeric value is replaced alone."""
+    table = _table_with_stub(None)
+    label_dict = PdsLabel.from_string(
+        'PDS_VERSION_ID = PDS3\nWINDOW = (UNK, 3)\nEND\n').as_dict()
+    stub = {'NAME': 'WINDOW', 'FORMAT': 'I3', 'ITEMS': 2, 'NULL_CONSTANT': -1}
+    value = table._index_one_value(stub, FCPath('/x/a.lbl'), label_dict)
+    assert value == [-1, 3]
+    assert IndexTable._format_column(stub, value) == ' -1,  3'
+
+
+def test_index_one_value_placeholder_in_character_column_is_kept() -> None:
+    """A placeholder in a character column is a value, and stays."""
+    table = _table_with_stub(None)
+    stub = {'NAME': 'FLAG', 'FORMAT': 'A3', 'ITEMS': None, 'NULL_CONSTANT': 'UNK'}
+    value = table._index_one_value(stub, FCPath('/x/a.lbl'), {'FLAG': 'N/A'})
+    assert value == 'N/A'
+
+
+def test_index_one_value_placeholder_without_null_constant_raises() -> None:
+    """A placeholder in a numeric column with no null constant is an error."""
+    table = _table_with_stub(None)
+    stub = {'NAME': 'EXPOSURE', 'FORMAT': 'I5', 'ITEMS': None, 'NULL_CONSTANT': None}
+    with pytest.raises(ValueError, match='Null constant needed for EXPOSURE'):
+        table._index_one_value(stub, FCPath('/x/a.lbl'), {'EXPOSURE': 'N/A'})
 
 
 #===============================================================================
@@ -419,6 +472,41 @@ def test_indextable_init_supplemental_path(
     table = IndexTable(FCPath(indir), FCPath(outdir), FCPath('/tmpl.lbl'),
                        FCPath(meta), qualifier='supplemental', volume_id='GO_0001')
     assert table.files[0].name == 'c0.LBL'
+
+
+def test_indextable_init_primary_path_takes_suffix_from_glob(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The primary path finds lower-case labels when the host's glob says so."""
+    indir = tmp_path / 'NH_0001'
+    (indir / 'data').mkdir(parents=True)
+    (indir / 'data' / 'lor_1.lbl').write_text('x', encoding='utf-8')
+    (indir / 'data' / 'lor_2.LBL').write_text('x', encoding='utf-8')
+    outdir = tmp_path / 'out'
+    outdir.mkdir()
+    _patch_template(monkeypatch)
+    table = IndexTable(FCPath(indir), FCPath(outdir), FCPath('/tmpl.lbl'),
+                       FCPath(outdir), qualifier='', volume_id='GO_0001',
+                       glob='lor_*.lbl')
+    assert [f.name for f in table.files] == ['lor_1.lbl']
+
+
+def test_indextable_init_supplemental_path_takes_suffix_from_glob(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The supplemental path names each label with the suffix of the host's glob."""
+    indir = tmp_path / 'GO_0001'
+    indir.mkdir()
+    meta = tmp_path / 'meta'
+    meta.mkdir()
+    (meta / 'GO_0001_index.lbl').write_text('x', encoding='utf-8')
+    outdir = tmp_path / 'out'
+    outdir.mkdir()
+    _patch_template(monkeypatch)
+    monkeypatch.setattr(util, 'pds_table', lambda lbl: types.SimpleNamespace(
+        dicts_by_row=lambda: [{'FILE_SPECIFICATION_NAME': 'data/lor_1.fit'}]))
+    table = IndexTable(FCPath(indir), FCPath(outdir), FCPath('/tmpl.lbl'),
+                       FCPath(meta), qualifier='supplemental', volume_id='GO_0001',
+                       glob='lor_*.lbl')
+    assert table.files[0].name == 'lor_1.lbl'
 
 
 def test_indextable_init_supplemental_missing_primary_raises(
