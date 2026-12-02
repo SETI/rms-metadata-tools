@@ -255,7 +255,10 @@ class IndexTable(com.Table):
         if fn is not None:
             value = fn(label_path, label_dict)
         else:
-            value = label_dict.get(key, nullval)
+            # The parser returns a value in braces as an unordered set, with its
+            # elements in their original order, duplicates included, under
+            # <KEY>_list.
+            value = label_dict.get(key + '_list', label_dict.get(key, nullval))
 
         # If a key function returned None, insert a NULL value.
         if value is None:

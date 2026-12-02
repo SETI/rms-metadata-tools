@@ -179,6 +179,17 @@ def test_index_one_value_raw_label_value() -> None:
     assert table.usage['EXPOSURE'] is True
 
 
+def test_index_one_value_set_keeps_order_and_duplicates() -> None:
+    """A label value in braces keeps its element order and its duplicates."""
+    table = _table_with_stub(None)
+    label_dict = PdsLabel.from_string(
+        'PDS_VERSION_ID = PDS3\nTRUTH_WINDOW = {801,801,96,96}\nEND\n').as_dict()
+    stub = {'NAME': 'TRUTH_WINDOW', 'FORMAT': 'I3', 'ITEMS': 4, 'NULL_CONSTANT': -1}
+    value = table._index_one_value(stub, FCPath('/x/a.lbl'), label_dict)
+    assert value == [801, 801, 96, 96]
+    assert IndexTable._format_column(stub, value) == '801,801, 96, 96'
+
+
 def test_index_one_value_missing_becomes_null() -> None:
     """A missing keyword falls back to the column's null constant."""
     table = _table_with_stub(None)
