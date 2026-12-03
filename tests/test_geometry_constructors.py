@@ -527,3 +527,42 @@ def test_suite_init_builds_tables_and_meshgrids(
     assert len(by_qualifier['sky'].schema.columns) == 2
     assert len(by_qualifier['ring'].schema.columns) == 43
     assert len(by_qualifier['body'].schema.columns) == 28
+
+
+#===============================================================================
+# bodies_select.missing_pointing
+#===============================================================================
+def _ck_error(structure: int) -> RuntimeError:
+    """The SPICE error for missing C-kernel data of the given structure."""
+    return RuntimeError(
+        'SPICE(NOFRAMECONNECT) -- sxform -- At epoch 4.1E+07 TDB, there is insufficient '
+        'information available to transform from reference frame 1 (J2000) to reference '
+        f'frame {structure - 361}. The latter is a CK frame; a CK file containing data '
+        f'for instrument or structure {structure} at the epoch shown above, as well as a '
+        'corresponding SCLK kernel, must be loaded in order to use this frame.')
+
+
+@pytest.mark.parametrize(('error', 'path', 'expected'), [
+    # The observing spacecraft's own C kernel is missing
+    (_ck_error(-82000), 'CASSINI', True),
+    # ...given the path as an oops Path, by its path_id
+    (_ck_error(-82000), types.SimpleNamespace(path_id='CASSINI'), True),
+    # The C kernel of another spacecraft is not the observation's pointing
+    (_ck_error(-32100), 'CASSINI', False),
+    # An observer that SPICE cannot name leaves the C-kernel frame unchecked
+    (_ck_error(-32100), 'NO SUCH OBSERVER', True),
+    (_ck_error(-32100), None, True),
+    # A C-kernel lookup failure always means missing pointing
+    (RuntimeError('SPICE(CKINSUFFDATA) -- ckgp -- no pointing'), 'CASSINI', True),
+    # A frame error that names no C kernel is a missing frame kernel
+    (RuntimeError('SPICE(NOFRAMECONNECT) -- sxform -- insufficient information '
+                  'available to transform from reference frame 1 (J2000) to '
+                  'reference frame 1400010 (IO_RING_FRAME).'), 'CASSINI', False),
+    (RuntimeError('SPICE(FRAMEDATANOTFOUND) -- sxform -- PCK data required'),
+     'CASSINI', False),
+    (RuntimeError('something else'), 'CASSINI', False),
+])
+def test_missing_pointing(error: BaseException, path: Any, expected: bool) -> None:
+    """Only a missing C kernel of the observing spacecraft means missing pointing."""
+    observation = types.SimpleNamespace(path=path)
+    assert bodies_select.missing_pointing(error, observation) is expected
