@@ -15,6 +15,11 @@ updates:
       - dependency-name: "fortranformat"
       - dependency-name: "PyYAML"
       - dependency-name: "rms-*"
+      # The [build-system] floors are likewise minimums for everyone who builds
+      # the package from source (sdist installs, ReadTheDocs); they rise only
+      # when the build needs a newer feature (setuptools 77: PEP 639 license).
+      - dependency-name: "setuptools"
+      - dependency-name: "setuptools_scm"
 
   - package-ecosystem: github-actions
     directory: /
