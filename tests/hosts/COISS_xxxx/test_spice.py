@@ -77,6 +77,20 @@ def test_cruise_kernels_give_pointing() -> None:
     assert rotation.shape == (3, 3)
 
 
+def test_early_cruise_trajectory_gives_a_position() -> None:
+    """The early cruise trajectory is furnished, so an image of 1999-01 has a position.
+
+    TEMPORARY: remove with the workaround in host_init.py once the SPICE database
+    row of 000331RB_SK_V1P32_V2P12.bsp is fixed (SETI/rms-oops#264).
+    """
+    from metadata_tools.hosts.COISS_xxxx import host_init
+    assert host_init.EARLY_CRUISE_SPK_PATH.endswith('000331RB_SK_V1P32_V2P12.bsp')
+    # W1294561143_1 (COISS_1001, 1999-01-09), the first image of the volume
+    et = cspyce.scs2e(-82, '1294561143.000')
+    state = cspyce.spkez(-82, et, 'J2000', 'NONE', 0)[0]
+    assert state.shape == (6,)
+
+
 @pytest.mark.parametrize(('moon', 'planet'), [('HIMALIA', 'JUPITER'),
                                               ('PHOEBE', 'SATURN')])
 def test_extra_children_join_their_planets(moon: str, planet: str) -> None:

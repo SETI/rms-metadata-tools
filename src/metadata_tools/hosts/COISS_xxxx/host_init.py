@@ -53,3 +53,39 @@ def _furnish_cruise_cks() -> list[str]:
 
 
 CRUISE_CKS = _furnish_cruise_cks()
+
+
+#===============================================================================
+# TEMPORARY WORKAROUND: remove once the SPICE database row for this file is fixed
+# (SETI/rms-oops#264, SETI/rms-spyceman#6).
+#
+# The database row for the early cruise trajectory 000331RB_SK_V1P32_V2P12.bsp
+# claims one second (1998-05-28T21:21:59 to 21:22:00), but the file covers
+# 1998-05-28 to 1999-07-06. No other kernel covers that span, so the 205
+# COISS_1001 images from 1999-01-09 to 1999-06-24 have no spacecraft position,
+# and the first of them stops the geometry run. Furnish the file here. Since
+# nothing else covers its span, it displaces no other kernel.
+#
+# To remove: once the database row gives the file's real coverage, delete this
+# block and its test (tests/hosts/COISS_xxxx/test_spice.py,
+# test_early_cruise_trajectory_gives_a_position), and the note in CLAUDE.md.
+#===============================================================================
+EARLY_CRUISE_SPK = 'Cassini/SPK-reconstructed/000331RB_SK_V1P32_V2P12.bsp'
+
+
+def _furnish_early_cruise_spk() -> str:
+    """Furnish the early cruise trajectory from the SPICE tree.
+
+    Returns:
+        The local path of the furnished kernel.
+
+    Raises:
+        FileNotFoundError: If the file is missing, since the early cruise images
+            would then stop the geometry run.
+    """
+    path = str((FCPath(spicedb.get_spice_path()) / EARLY_CRUISE_SPK).retrieve())
+    cspyce.furnsh(path)
+    return path
+
+
+EARLY_CRUISE_SPK_PATH = _furnish_early_cruise_spk()

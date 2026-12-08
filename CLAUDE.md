@@ -124,6 +124,9 @@ an old release.
   `rms-host-galileo` (side-effect import). **Temporary:** `COISS_xxxx/host_init.py` also
   furnishes the cruise C kernels (`Cassini/CK-cruise/`), which the SPICE database omits;
   remove that block, its test, and this note once SETI/rms-host-cassini#42 is released.
+  It also furnishes the early cruise trajectory `000331RB_SK_V1P32_V2P12.bsp`, whose
+  database row claims one second; remove that block, its test, and this sentence once the
+  row is fixed (SETI/rms-oops#264).
 - `templates/` — the host's PDS3 label templates: `host_defs.lbl` (mission keywords plus
   the literal `$ONCE` values the shared templates take from the host: instrument name,
   the noun for one data product (`product`/`products`, e.g. image),
