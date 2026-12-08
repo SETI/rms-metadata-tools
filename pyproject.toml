@@ -10,7 +10,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "numpy>=2.3.0",
-  "rms-oops>=0.4.0",
+  # rms-oops 0.5 (SETI/rms-oops#263) breaks the released hosts; lift once we adopt
+  # the rebuilt ones.
+  "rms-oops>=0.4.0,<0.5",
   "rms-host-galileo>=0.1.0",
   "rms-host-cassini>=0.1.1",
   "rms-polymath>=2.0.0",
