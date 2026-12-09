@@ -9,6 +9,7 @@ that is not the one named, a value that does not fit, or a rule whose second run
 change its own result.
 """
 import csv
+import io
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -128,7 +129,9 @@ def apply_value_corrections(table: FixedTable,
     """Replace values in a table, each only where it holds the expected old value.
 
     The table is changed only if every correction can be made: all are checked
-    before any is written.
+    before any is written, and if a new value then does not fit, the rows written
+    before it are restored. Only the items named are rewritten; the bytes of the other
+    items of a field are left as they are.
 
     Parameters:
         table: The table, changed in place.
@@ -143,29 +146,27 @@ def apply_value_corrections(table: FixedTable,
             value does not fit, or two corrections name the same field.
     """
     positions = table.key_map()
-    planned: dict[tuple[int, str], list[str]] = {}
-    seen: set[tuple[Key, str, int]] = set()
+    planned: dict[tuple[int, str], dict[int, Any]] = {}
 
     for c in corrections:
         if c.key not in positions:
             raise ValueError(f'no row has the key {c.key}')
         if c.column not in table.columns:
             raise ValueError(f'no column {c.column}')
-        items = table.columns[c.column].items
-        item = _item_index(c, items)
-        if (c.key, c.column, item) in seen:
-            raise ValueError(f'two corrections for {c.column} of {c.key}')
-        seen.add((c.key, c.column, item))
-
+        item = _item_index(c, table.columns[c.column].items)
         row = positions[c.key]
-        values = planned.setdefault((row, c.column), table.field(row, c.column))
-        if values[item] != c.old.strip():
-            raise ValueError(f'{c.column} of {c.key} is {values[item]!r}, '
+        items = planned.setdefault((row, c.column), {})
+        if item in items:
+            raise ValueError(f'two corrections for {c.column} of {c.key}')
+        value = table.field(row, c.column)[item]
+        if value != c.old.strip():
+            raise ValueError(f'{c.column} of {c.key} is {value!r}, '
                              f'not {c.old.strip()!r}')
-        values[item] = c.new
+        items[item] = c.new
 
-    for (row, column), values in planned.items():
-        table.set_field(row, column, values)
+    with table.unchanged_on_error():
+        for (row, column), items in planned.items():
+            table.set_items(row, column, items)
     return len(corrections)
 
 
@@ -188,16 +189,20 @@ def read_corrections(path: str | Path | FCPath, *,
         The corrections, in file order.
 
     Raises:
-        ValueError: If a needed column is missing from the header.
+        ValueError: If a needed column is missing from the header, or a record has fewer
+            fields than the header.
     """
     text = FCPath(path).read_text(encoding='utf-8')
-    reader = csv.DictReader(text.splitlines())
+    reader = csv.DictReader(io.StringIO(text, newline=''))
     missing = [f for f in _CSV_FIELDS if f not in (reader.fieldnames or [])]
     if len(missing) > 0:
         raise ValueError(f'{path} lacks the columns {missing}')
 
     corrections = []
     for line in reader:
+        if any(value is None for value in line.values()):
+            raise ValueError(f'{path}: the record ending on line {reader.line_num} '
+                             f'has too few fields')
         item = line.get('item', '')
         key = (line['volume'], line['key']) if cumulative else (line['key'],)
         corrections.append(ValueCorrection(key=key,
@@ -219,39 +224,59 @@ def apply_rules(table: FixedTable, rules: Sequence[Rule]) -> Counter[str]:
         table: The table, changed in place.
         rules: The rules, applied in order.
 
+    Each rule sees the table as the rules before it left it, its keys included. Only
+    the items a rule changes are rewritten. If any rule fails, the table is left as it
+    was before the first.
+
     Returns:
         For each rule name, how many rows it changed.
 
     Raises:
-        ValueError: If a rule's column is not in the table, a rule returns the wrong
-            number of values or one that does not fit, a rule's keys are not all in the
-            table, or an idempotent rule changes its own result.
+        ValueError: If two rules have the same name, a rule's column is not in the
+            table, a rule returns the wrong number of values or one that does not fit, a
+            rule's keys are not all in the table, or an idempotent rule changes its own
+            result.
     """
-    counts: Counter[str] = Counter()
-    positions = table.key_map()
-    for rule in rules:
-        if rule.column not in table.columns:
-            raise ValueError(f'rule {rule.name}: no column {rule.column}')
-        if rule.keys is None:
-            rows: Sequence[int] = range(len(table.rows))
-        else:
-            unknown = sorted(rule.keys - set(positions))[:5]
-            if len(unknown) > 0:
-                raise ValueError(f'rule {rule.name}: keys not in the table {unknown}')
-            rows = sorted(positions[k] for k in rule.keys)
+    names = [rule.name for rule in rules]
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if len(repeated) > 0:
+        raise ValueError(f'rule names are repeated: {repeated}')
 
-        counts[rule.name] = 0
-        for row in rows:
-            values = table.field(row, rule.column)
-            new = _run_rule(rule, values)
-            if new == values:
-                continue
-            if rule.idempotent and _run_rule(rule, new) != new:
-                raise ValueError(f'rule {rule.name} changes its own result for '
-                                 f'{table.key(row)}')
-            table.set_field(row, rule.column, new)
-            counts[rule.name] += 1
+    counts: Counter[str] = Counter()
+    with table.unchanged_on_error():
+        for rule in rules:
+            counts[rule.name] = _apply_rule(table, rule)
     return counts
+
+
+#===============================================================================
+def _apply_rule(table: FixedTable, rule: Rule) -> int:
+    """Apply one rule to a table; return how many rows it changed."""
+    if rule.column not in table.columns:
+        raise ValueError(f'rule {rule.name}: no column {rule.column}')
+    if rule.keys is None:
+        rows: Sequence[int] = range(len(table.rows))
+    else:
+        positions = table.key_map()    # after the rules before this one
+        unknown = sorted(rule.keys - set(positions))[:5]
+        if len(unknown) > 0:
+            raise ValueError(f'rule {rule.name}: keys not in the table {unknown}')
+        rows = sorted(positions[k] for k in rule.keys)
+
+    count = 0
+    for row in rows:
+        values = table.field(row, rule.column)
+        new = _run_rule(rule, values)
+        if new == values:
+            continue
+        if rule.idempotent and _run_rule(rule, new) != new:
+            raise ValueError(f'rule {rule.name} changes its own result for '
+                             f'{table.key(row)}')
+        table.set_items(row, rule.column,
+                        {k: v for k, (v, old) in enumerate(zip(new, values, strict=True))
+                         if v != old})
+        count += 1
+    return count
 
 
 #===============================================================================
@@ -296,13 +321,19 @@ def permute_items(name: str, column: str, order: Sequence[int], *,
         The rule.
 
     Raises:
-        ValueError: If `order` is not a permutation of 0 to len(order) - 1.
+        ValueError: If `order` is not a permutation of 0 to len(order) - 1; or, when the
+            rule runs, if the column's ITEMS differs from len(order).
     """
     if sorted(order) != list(range(len(order))):
         raise ValueError(f'rule {name}: {list(order)} is not a permutation')
     order = list(order)
-    return Rule(name=name, column=column, idempotent=False, keys=keys,
-                fn=lambda values: [values[k] for k in order])
+
+    def fn(values: list[str]) -> list[str]:
+        if len(values) != len(order):
+            raise ValueError(f'rule {name}: {column} has {len(values)} items, '
+                             f'the permutation {len(order)}')
+        return [values[k] for k in order]
+    return Rule(name=name, column=column, idempotent=False, keys=keys, fn=fn)
 
 
 #===============================================================================
@@ -332,7 +363,8 @@ def insert_rows(table: FixedTable, rows: Sequence[str], *,
 
     Parameters:
         table: The table, changed in place.
-        rows: The new rows, each exactly ROW_BYTES long, record terminator included.
+        rows: The new rows, each exactly ROW_BYTES long and ending with the table's
+            record terminator.
         after: The key of the row after which they go, in the order given; None to
             add them at the end.
 
@@ -340,12 +372,18 @@ def insert_rows(table: FixedTable, rows: Sequence[str], *,
         How many rows were inserted.
 
     Raises:
-        ValueError: If a row has the wrong length, a new key is already in the table
-            or repeated among the new rows, or `after` is not in the table.
+        ValueError: If a row has the wrong length or record terminator, a new key is
+            already in the table or repeated among the new rows, or `after` is not in
+            the table.
     """
+    eol = table.record_terminator()
     for row in rows:
         if len(row) != table.row_bytes:
             raise ValueError(f'a new row is {len(row)} bytes, not {table.row_bytes}')
+        body = row[:len(row) - len(eol)]
+        if not row.endswith(eol) or '\r' in body or '\n' in body:
+            raise ValueError(f'a new row does not end with the record terminator '
+                             f'{eol!r}: {row!r}')
 
     old = list(table.rows)
     positions = table.key_map()

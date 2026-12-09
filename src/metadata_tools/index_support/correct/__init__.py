@@ -39,11 +39,19 @@ table. A row's key is the tuple of those fields' stripped values. Keys must be u
 **Every operation checks before it writes.** Each one raises ``ValueError``, without
 writing, on anything it did not expect: a key not in the table, an old value that is not
 the one named, a value that does not fit, or a rule whose second run would change its
-own result. A correction script therefore makes exactly the changes it names, or stops.
+own result. A batch that fails partway leaves the table as it was before the batch. A
+correction to one item rewrites only that item, not the others of its field. A
+correction script therefore makes exactly the changes it names, or stops.
 
-**Nothing is written over its input.** :meth:`FixedTable.write` writes the label and
-the table to a new directory, and refuses the path the table was read from. A table
-read and written with no changes is byte-identical to the original.
+**The layout is checked when it is read.** A label whose column starts before the row
+or ends past it, whose item lies outside its column, whose columns share a byte, or
+whose table pointer gives an offset is refused, by the constructor and by
+:meth:`FixedTable.edit_label` alike. A refused label edit leaves the table unchanged.
+
+**Nothing is written over its input.** :meth:`FixedTable.write` refuses to write the
+label or the table over the label or the table it read, by any path, and refuses a
+label path that is the table's own name. It encodes both files before writing either.
+A table read and written with no changes is byte-identical to the original.
 
 The corrections
 ===============
@@ -120,10 +128,17 @@ writes it to a new tree::
     apply_value_corrections(table, [c for c in read_corrections(csv_path)
                                     if c.volume == vol])
 
+    # expected[vol] is the script's own count for each column, e.g.
+    # Counter({'DATA_SET_ID': 412, 'COMPRESSION_RATIO': 31})
     changes = compare_tables(before, table)
-    assert changes.outside == 0
-    assert set(changes.fields) <= {'DATA_SET_ID', 'COMPRESSION_RATIO'}
+    if (changes.fields != expected[vol] or changes.outside != 0 or changes.moved != 0
+            or changes.added or changes.removed):
+        raise RuntimeError(f'{vol}: unexpected changes {changes}')
     table.write(f'{out}/{vol}/{vol}_index.lbl')
+
+The gate compares the counts with the volume's expected ones, not only the columns, so
+a volume that needed a correction and did not get one stops the run. It raises rather
+than asserts, so it still runs under ``python -O``.
 
 Limits
 ======

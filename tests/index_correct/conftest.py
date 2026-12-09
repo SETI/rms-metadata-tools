@@ -10,7 +10,7 @@ Each row is 27 bytes::
 FILE_NAME is a character column inside quotes (bytes 2-9), VALUE a real (12-17), and
 PAIR an integer column of two items, 3 bytes each, 4 apart (19-21 and 23-25).
 """
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import pytest
 
@@ -73,18 +73,18 @@ LABEL = '\r\n'.join([
     '',
 ])
 
-ROWS = [
+ROWS = (
     '"A1.LBL  ", 12.50,  1,  2\r\n',
     '"B2.LBL  ",  0.00,  3,  4\r\n',
     '"C3.LBL  ",-99.00,  5,  6\r\n',
-]
+)
 
 
 #===============================================================================
 @pytest.fixture
 def make_table() -> Callable[..., FixedTable]:
     """A factory for the test table, optionally with other rows or another label."""
-    def make(rows: list[str] | None = None, label: str = LABEL) -> FixedTable:
+    def make(rows: Sequence[str] | None = None, label: str = LABEL) -> FixedTable:
         return FixedTable(label, ''.join(ROWS if rows is None else rows),
                           key_columns=('FILE_NAME',))
     return make

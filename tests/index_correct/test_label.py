@@ -10,11 +10,10 @@ from .conftest import LABEL
 
 
 #===============================================================================
-def _changed(before: str, after: str) -> tuple[list[str], list[str]]:
-    """The lines only in `before` and the lines only in `after`, in order."""
-    old = before.split('\r\n')
-    new = after.split('\r\n')
-    return [x for x in old if x not in new], [x for x in new if x not in old]
+def _replaced(label: str, old: str, new: str) -> str:
+    """The label with its one line `old` replaced by `new`, terminators included."""
+    assert label.count(old + '\r\n') == 1
+    return label.replace(old + '\r\n', new + '\r\n')
 
 
 #===============================================================================
@@ -23,18 +22,18 @@ def _changed(before: str, after: str) -> tuple[list[str], list[str]]:
 def test_set_top_level_value() -> None:
     """A top-level value is replaced and only its line changes."""
     result = edit_label(LABEL, LabelEdit('INSTRUMENT_NAME', 'set', value='"CAMERA"'))
-    assert _changed(LABEL, result) == (
-        ['INSTRUMENT_NAME                 = "IMAGER"'],
-        ['INSTRUMENT_NAME                 = "CAMERA"'])
+    assert result == _replaced(LABEL,
+                             'INSTRUMENT_NAME                 = "IMAGER"',
+                             'INSTRUMENT_NAME                 = "CAMERA"')
 
 
 def test_set_column_value() -> None:
     """A value in one COLUMN object is replaced; the same keyword elsewhere is not."""
     result = edit_label(LABEL, LabelEdit('NULL_CONSTANT', 'set', value='-1.E32',
                                          column='VALUE'))
-    assert _changed(LABEL, result) == (
-        ['    NULL_CONSTANT               = -99.00'],
-        ['    NULL_CONSTANT               = -1.E32'])
+    assert result == _replaced(LABEL,
+                             '    NULL_CONSTANT               = -99.00',
+                             '    NULL_CONSTANT               = -1.E32')
 
 
 def test_set_replaces_every_line_of_a_multiline_value() -> None:
@@ -101,9 +100,9 @@ def test_rename_keeps_value_and_alignment() -> None:
     """A rename changes the keyword only, with its ``=`` in the same column."""
     result = edit_label(LABEL, LabelEdit('NULL_CONSTANT', 'rename', column='VALUE',
                                          new_keyword='MISSING_CONSTANT'))
-    assert _changed(LABEL, result) == (
-        ['    NULL_CONSTANT               = -99.00'],
-        ['    MISSING_CONSTANT            = -99.00'])
+    assert result == _replaced(LABEL,
+                             '    NULL_CONSTANT               = -99.00',
+                             '    MISSING_CONSTANT            = -99.00')
 
 
 def test_remove_deletes_every_line_of_the_statement() -> None:
@@ -138,7 +137,11 @@ def test_edit_label_all_applies_in_order() -> None:
     (LabelEdit('FORMAT', 'set', value='A1', column='NOPE'), '0 COLUMN objects'),
     (LabelEdit('UNIT', 'insert', value='"s"', column='VALUE', after='UNIT'),
      'UNIT occurs 0 times'),
-    (LabelEdit('INSTRUMENT_ID', 'set', value='"open'), 'does not parse'),
+    (LabelEdit('INSTRUMENT_ID', 'set', value='"open'), 'is not complete'),
+    (LabelEdit('INSTRUMENT_ID', 'set', value='"CAM"\nINSTRUMENT_HOST_ID = "SC"'),
+     'is not a single value'),
+    (LabelEdit('UNIT', 'insert', value='1\nX = 2', column='VALUE'),
+     'is not a single value'),
 ])
 def test_edit_refusals(edit: LabelEdit, message: str) -> None:
     """Each edit that cannot be made exactly as named raises ValueError."""
@@ -180,3 +183,42 @@ def test_values_with_brackets_comments_and_quotes_are_read_whole() -> None:
                          'END', ''])
     result = edit_label(label, LabelEdit('LIST', 'remove'))
     assert result == 'PDS_VERSION_ID = PDS3\r\nX = 1\r\nEND\r\n'
+
+
+#===============================================================================
+# scanning
+#===============================================================================
+def test_unclosed_comment_ends_at_the_line_break() -> None:
+    """A trailing comment without ``*/`` does not swallow the statements after it."""
+    label = LABEL.replace('= "IMAGER"', '= "IMAGER" /* the camera')
+    result = edit_label(label, LabelEdit('INSTRUMENT_ID', 'set', value='"CAM"'))
+    assert result == _replaced(label,
+                               'INSTRUMENT_ID                   = "IMG"',
+                               'INSTRUMENT_ID                   = "CAM"')
+
+
+def test_comment_mark_inside_quotes_is_not_a_comment() -> None:
+    """``/*`` inside a quoted value does not start a comment."""
+    label = LABEL.replace('= "IMAGER"', '= "IMAGER /* not a comment"')
+    result = edit_label(label, LabelEdit('INSTRUMENT_ID', 'set', value='"CAM"'))
+    assert 'INSTRUMENT_NAME                 = "IMAGER /* not a comment"\r\n' in result
+    assert 'INSTRUMENT_ID                   = "CAM"\r\n' in result
+
+
+def test_quoted_column_name_is_matched_by_its_value() -> None:
+    """A COLUMN whose NAME is quoted is found by the name without quotes."""
+    label = LABEL.replace('NAME                        = VALUE',
+                          'NAME                        = "VALUE"')
+    result = edit_label(label, LabelEdit('NULL_CONSTANT', 'set', value='-1.E32',
+                                         column='VALUE'))
+    assert result == _replaced(label,
+                               '    NULL_CONSTANT               = -99.00',
+                               '    NULL_CONSTANT               = -1.E32')
+
+
+def test_crlf_in_a_value_is_not_doubled() -> None:
+    """A multiline value given with CRLF gets the label's CRLF once per line."""
+    result = edit_label(LABEL, LabelEdit('DESCRIPTION', 'set', value='"One.\r\nTwo."',
+                                         in_table=True))
+    assert '  DESCRIPTION                   = "One.\r\nTwo."\r\n' in result
+    assert '\r\r' not in result

@@ -103,8 +103,8 @@ def edit_label(text: str, edit: LabelEdit) -> str:
             raise ValueError(f'{edit.keyword} is already in {where}')
         if edit.value is None:
             raise ValueError(f'insert of {edit.keyword} needs a value')
-        anchor = _insert_anchor(statements, owner, edit, where)
-        new = _statement_lines(lines[anchor.first], edit.keyword, edit.value, eol)
+        anchor = _insert_anchor(statements, owner, edit, where=where)
+        new = _statement_lines(lines[anchor.first], edit.keyword, edit.value, eol=eol)
         lines[anchor.end:anchor.end] = new
 
     else:
@@ -115,7 +115,8 @@ def edit_label(text: str, edit: LabelEdit) -> str:
         if edit.action == 'set':
             if edit.value is None:
                 raise ValueError(f'set of {edit.keyword} needs a value')
-            new = _statement_lines(lines[statement.first], edit.keyword, edit.value, eol)
+            new = _statement_lines(lines[statement.first], edit.keyword, edit.value,
+                                   eol=eol)
             lines[statement.first:statement.end] = new
 
         elif edit.action == 'rename':
@@ -219,7 +220,11 @@ def _scan(lines: list[str]) -> list[_Statement]:
 
 #===============================================================================
 def _complete(value: str) -> bool:
-    """True if a value has no open quote, bracket, brace, parenthesis or comment."""
+    """True if a value has no open quote, bracket, brace or parenthesis.
+
+    A comment, ``/*`` outside quotes, runs to its ``*/`` or to the end of its line,
+    as pdsparser reads it.
+    """
     depth = 0
     in_double = in_single = in_comment = False
     i = 0
@@ -229,6 +234,8 @@ def _complete(value: str) -> bool:
             if value.startswith('*/', i):
                 in_comment = False
                 i += 1
+            elif c == '\n':
+                in_comment = False
         elif in_double:
             in_double = c != '"'
         elif in_single:
@@ -245,7 +252,7 @@ def _complete(value: str) -> bool:
         elif c in ')}]':
             depth -= 1
         i += 1
-    return not (in_double or in_single or in_comment) and depth <= 0
+    return not (in_double or in_single) and depth <= 0
 
 
 #===============================================================================
@@ -284,13 +291,22 @@ def _scope_owner(statements: list[_Statement], edit: LabelEdit) -> int | None:
 
 #===============================================================================
 def _name_of(statements: list[_Statement], index: int) -> str | None:
-    """The NAME of the object opened by statement `index`, or None if it has none."""
+    """The NAME of the object opened by statement `index`, or None if it has none.
+
+    The name is read as pdsparser reads it: without its quotes or a trailing comment.
+    """
     names = [s.value for s in statements if s.owner == index and s.keyword == 'NAME']
-    return names[0] if len(names) == 1 else None
+    if len(names) != 1:
+        return None
+    value = names[0]
+    if value.startswith('"'):
+        end = value.find('"', 1)
+        return value[1:end] if end > 0 else value
+    return value.split('/*')[0].strip()
 
 
 #===============================================================================
-def _insert_anchor(statements: list[_Statement], owner: int | None, edit: LabelEdit,
+def _insert_anchor(statements: list[_Statement], owner: int | None, edit: LabelEdit, *,
                    where: str) -> _Statement:
     """The statement after which an inserted statement goes.
 
@@ -348,20 +364,32 @@ def _head(line: str, keyword: str) -> str:
 
 
 #===============================================================================
-def _statement_lines(model: str, keyword: str, value: str, eol: str) -> list[str]:
+def _statement_lines(model: str, keyword: str, value: str, *, eol: str) -> list[str]:
     """The lines of a new statement aligned like `model`.
 
     Parameters:
         model: An existing statement line to align with.
         keyword: The keyword.
-        value: The value text; newlines in it start continuation lines.
+        value: The value text; a line break in it (LF or CRLF) starts a continuation
+            line.
         eol: The label's line terminator.
 
     Returns:
         The new statement's lines, each with the terminator.
+
+    Raises:
+        ValueError: If the value is not one complete value: if it is open (an unclosed
+            quote or bracket) or is followed by another statement.
     """
     text = _head(model, keyword) + '= ' + value
-    return [line + eol for line in text.split('\n')]
+    lines = [line + eol for line in text.replace('\r\n', '\n').split('\n')]
+    try:
+        found = _scan(lines)
+    except ValueError as err:
+        raise ValueError(f'the value of {keyword} is not complete: {value!r}') from err
+    if len(found) != 1 or found[0].end != len(lines):
+        raise ValueError(f'the value of {keyword} is not a single value: {value!r}')
+    return lines
 
 
 #===============================================================================

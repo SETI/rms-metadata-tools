@@ -53,7 +53,7 @@ def test_reorder_refusals(make_table: MakeTable, order: list[tuple[str, ...]],
     table = make_table()
     with pytest.raises(ValueError, match=message):
         reorder_rows(table, order)
-    assert table.rows == ROWS
+    assert table.rows == list(ROWS)
 
 
 #===============================================================================
@@ -99,7 +99,7 @@ def test_value_correction_refusals(make_table: MakeTable, correction: ValueCorre
     table = make_table()
     with pytest.raises(ValueError, match=message):
         apply_value_corrections(table, [correction])
-    assert table.rows == ROWS
+    assert table.rows == list(ROWS)
 
 
 def test_value_corrections_are_all_or_nothing(make_table: MakeTable) -> None:
@@ -109,7 +109,7 @@ def test_value_corrections_are_all_or_nothing(make_table: MakeTable) -> None:
         apply_value_corrections(table, [
             ValueCorrection(key=A, column='VALUE', old='12.50', new='1', reason='r'),
             ValueCorrection(key=B, column='VALUE', old='5.00', new='1', reason='r')])
-    assert table.rows == ROWS
+    assert table.rows == list(ROWS)
 
 
 def test_value_corrections_refuse_duplicates(make_table: MakeTable) -> None:
@@ -243,7 +243,7 @@ def test_insert_refusals(make_table: MakeTable, rows: list[str],
     table = make_table()
     with pytest.raises(ValueError, match=message):
         insert_rows(table, rows, after=after)
-    assert table.rows == ROWS
+    assert table.rows == list(ROWS)
 
 
 #===============================================================================
@@ -286,3 +286,97 @@ def test_compare_tables_needs_same_layout(make_table: MakeTable) -> None:
                       LabelEdit('BYTES', 'set', value='5', column='VALUE')])
     with pytest.raises(ValueError, match='differ in their layout'):
         compare_tables(make_table(), other)
+
+
+#===============================================================================
+# all or nothing, and untouched bytes
+#===============================================================================
+def test_value_corrections_late_overflow_changes_nothing(make_table: MakeTable) -> None:
+    """A fitting correction followed by one too wide leaves every row unchanged."""
+    table = make_table()
+    with pytest.raises(ValueError, match='does not fit VALUE'):
+        apply_value_corrections(table, [
+            ValueCorrection(key=A, column='VALUE', old='12.50', new='1.00', reason='r'),
+            ValueCorrection(key=B, column='VALUE', old='0.00', new='1234567',
+                            reason='r')])
+    assert table.rows == list(ROWS)
+
+
+def test_value_correction_keeps_the_other_item(make_table: MakeTable) -> None:
+    """Correcting one item of a field leaves the other item's bytes alone."""
+    table = make_table(rows=['"A1.LBL  ", 12.50, 1 ,  2\r\n', *ROWS[1:]])
+    apply_value_corrections(table, [ValueCorrection(key=A, column='PAIR', old='2',
+                                                    new='9', reason='r', item=1)])
+    assert table.rows[0] == '"A1.LBL  ", 12.50, 1 ,  9\r\n'
+
+
+def test_rules_that_fail_change_nothing(make_table: MakeTable) -> None:
+    """A rule that fits the first row but not a later one leaves the table as it was."""
+    rules = [substitute('names', 'FILE_NAME', {'C3.LBL': 'Z.LBL'}),
+             Rule(name='r', column='VALUE', idempotent=False,
+                  fn=lambda v: ['99.00'] if v == ['12.50'] else ['1234567'])]
+    table = make_table()
+    with pytest.raises(ValueError, match='does not fit VALUE'):
+        apply_rules(table, rules)
+    assert table.rows == list(ROWS)
+
+
+def test_rule_writes_only_the_items_it_changes(make_table: MakeTable) -> None:
+    """A rule that changes one item leaves the other item's bytes alone."""
+    table = make_table(rows=['"A1.LBL  ", 12.50, 1 ,  2\r\n', *ROWS[1:]])
+    apply_rules(table, [substitute('s', 'PAIR', {'2': '9'})])
+    assert table.rows[0] == '"A1.LBL  ", 12.50, 1 ,  9\r\n'
+
+
+def test_rule_keys_follow_earlier_rules(make_table: MakeTable) -> None:
+    """A rule's keys are found after the rules before it, renames included."""
+    table = make_table()
+    counts = apply_rules(table, [
+        substitute('rename', 'FILE_NAME', {'A1.LBL': 'Z.LBL'}),
+        Rule(name='zero', column='VALUE', fn=lambda v: ['0.00'],
+             keys=frozenset({('Z.LBL',)}))])
+    assert counts == Counter({'rename': 1, 'zero': 1})
+    assert table.rows[0] == '"Z.LBL   ",  0.00,  1,  2\r\n'
+
+
+def test_rule_names_must_differ(make_table: MakeTable) -> None:
+    """Two rules of one name are refused before either runs."""
+    table = make_table()
+    with pytest.raises(ValueError, match=r"rule names are repeated: \['fix'\]"):
+        apply_rules(table, [substitute('fix', 'PAIR', {'1': '9'}),
+                            substitute('fix', 'PAIR', {'3': '9'})])
+    assert table.rows == list(ROWS)
+
+
+def test_permute_items_needs_the_column_item_count(make_table: MakeTable) -> None:
+    """A permutation of two items cannot run on a single-valued column."""
+    with pytest.raises(ValueError, match='rule p: VALUE has 1 items, the permutation 2'):
+        apply_rules(make_table(), [permute_items('p', 'VALUE', [1, 0])])
+
+
+def test_insert_needs_the_record_terminator(make_table: MakeTable) -> None:
+    """A row of the right length without its CRLF is refused."""
+    table = make_table()
+    with pytest.raises(ValueError, match='record terminator'):
+        insert_rows(table, [NEW_ROW.replace('\r\n', '  ')])
+    assert table.rows == list(ROWS)
+
+
+#===============================================================================
+# read_corrections, more
+#===============================================================================
+def test_read_corrections_keeps_line_breaks_in_a_reason(tmp_path: Path) -> None:
+    """A quoted reason over two lines keeps its line break."""
+    path = tmp_path / 'c.csv'
+    path.write_text('volume,key,column,old,new,reason\n'
+                    'V1,A1.LBL,VALUE,1,2,"from label\nverified"\n', encoding='utf-8')
+    assert read_corrections(path)[0].reason == 'from label\nverified'
+
+
+def test_read_corrections_refuses_a_short_record(tmp_path: Path) -> None:
+    """A record missing its last fields is refused, not read as None."""
+    path = tmp_path / 'c.csv'
+    path.write_text('volume,key,column,old,new,reason\nV1,A1.LBL,VALUE,1\n',
+                    encoding='utf-8')
+    with pytest.raises(ValueError, match='line 2 has too few fields'):
+        read_corrections(path)

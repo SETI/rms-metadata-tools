@@ -92,7 +92,10 @@ example ``FILE_SPECIFICATION_NAME``, or ``VOLUME_ID`` with it for a cumulative
 table.
 
 Every operation checks what it is about to change and raises ``ValueError``,
-without writing, on anything it did not expect:
+without writing, on anything it did not expect. A batch that fails partway
+leaves the table as it was, and a correction to one item of a field leaves the
+bytes of its other items alone. A label whose columns overlap, start before the
+row, or reach past their field or the row is refused when it is read.
 
 - :func:`~metadata_tools.index_support.correct.reorder_rows` puts the rows in a
   new order, given as every key of the table once each.

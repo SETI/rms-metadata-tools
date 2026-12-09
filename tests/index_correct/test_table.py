@@ -132,7 +132,8 @@ def test_key_columns_must_exist() -> None:
 
 def test_columns_must_lie_inside_the_row(make_table: MakeTable) -> None:
     """A column reaching past ROW_BYTES is refused."""
-    label = LABEL.replace('ITEM_OFFSET                 = 4', 'ITEM_OFFSET                 = 9')
+    label = LABEL.replace('START_BYTE                  = 19',
+                          'START_BYTE                  = 22')
     with pytest.raises(ValueError, match='PAIR lies outside the row'):
         make_table(label=label)
 
@@ -212,3 +213,110 @@ def test_write_updates_rows_without_file_records(make_table: MakeTable,
     text = (tmp_path / 'T_index.lbl').read_bytes().decode('latin-1')
     assert 'FILE_RECORDS' not in text
     assert '  ROWS                          = 4\r\n' in text
+
+
+#===============================================================================
+# layout checks
+#===============================================================================
+@pytest.mark.parametrize(('old', 'new', 'message'), [
+    ('START_BYTE                  = 2', 'START_BYTE                  = 0',
+     'FILE_NAME starts before the row'),
+    ('START_BYTE                  = 12', 'START_BYTE                  = 9',
+     'columns FILE_NAME and VALUE share bytes'),
+    ('ITEM_OFFSET                 = 4', 'ITEM_OFFSET                 = 5',
+     'an item of column PAIR lies outside its field'),
+    ('ITEM_OFFSET                 = 4', 'ITEM_OFFSET                 = 2',
+     'columns PAIR and PAIR share bytes'),
+    ('^INDEX_TABLE                    = "T_index.tab"',
+     '^INDEX_TABLE                    = ("T_index.tab", 2)', 'gives an offset'),
+])
+def test_layout_refusals(make_table: MakeTable, old: str, new: str, message: str) -> None:
+    """A column before the row or outside its field, a shared byte, or an offset."""
+    assert LABEL.count(old) == 1
+    with pytest.raises(ValueError, match=message):
+        make_table(label=LABEL.replace(old, new))
+
+
+def test_edit_label_refused_leaves_table_unchanged(make_table: MakeTable) -> None:
+    """A refused edit leaves the label and the layout as they were."""
+    table = make_table()
+    with pytest.raises(ValueError, match='change ROW_BYTES'):
+        table.edit_label([LabelEdit('NAME', 'set', value='COUNTS', column='PAIR'),
+                          LabelEdit('ROW_BYTES', 'set', value='28', in_table=True)])
+    assert table.label == LABEL
+    assert table.row_bytes == ROW_BYTES
+    assert list(table.columns) == ['FILE_NAME', 'VALUE', 'PAIR']
+
+
+#===============================================================================
+# fields
+#===============================================================================
+def test_set_items_keeps_the_bytes_of_other_items(make_table: MakeTable) -> None:
+    """Writing one item leaves the padding of the other exactly as it was."""
+    table = make_table(rows=['"A1.LBL  ", 12.50, 1 ,  2\r\n', *ROWS[1:]])
+    table.set_items(0, 'PAIR', {1: 9})
+    assert table.rows[0] == '"A1.LBL  ", 12.50, 1 ,  9\r\n'
+
+
+def test_set_field_that_fails_leaves_the_row(make_table: MakeTable) -> None:
+    """If the second item does not fit, the first is not written either."""
+    table = make_table()
+    with pytest.raises(ValueError, match='does not fit PAIR'):
+        table.set_field(0, 'PAIR', [7, 1234])
+    with pytest.raises(ValueError, match='PAIR has no item 2'):
+        table.set_items(0, 'PAIR', {0: 7, 2: 1})
+    assert table.rows == list(ROWS)
+
+
+def test_key_map_refuses_a_repeated_key(make_table: MakeTable) -> None:
+    """A key made equal to another by an edit is refused, not silently dropped."""
+    table = make_table()
+    table.set_field(0, 'FILE_NAME', ['B2.LBL'])
+    with pytest.raises(ValueError, match=r"two rows have the key \('B2.LBL',\)"):
+        table.key_map()
+
+
+def test_format_item_refuses_unencodable_text(make_table: MakeTable) -> None:
+    """A character with no one-byte encoding is refused when formatted."""
+    with pytest.raises(ValueError, match='cannot be written'):
+        format_item(make_table().columns['FILE_NAME'], 'A' + chr(0x3b1))
+
+
+#===============================================================================
+# write guards
+#===============================================================================
+def test_write_refuses_the_input_table(tmp_path: Path) -> None:
+    """A new label beside the input would replace the input table: refused."""
+    label_path = _write_pair(tmp_path)
+    table = FixedTable.read(label_path, key_columns=('FILE_NAME',))
+    with pytest.raises(ValueError, match=r'refusing to write over the input .*T_index\.tab'):
+        table.write(tmp_path / 'corrected.lbl')
+    assert (tmp_path / 'T_index.tab').read_bytes() == ''.join(ROWS).encode('latin-1')
+
+
+def test_write_refuses_the_input_by_another_path(tmp_path: Path) -> None:
+    """A link to the input directory does not get around the check."""
+    source = tmp_path / 'in'
+    source.mkdir()
+    table = FixedTable.read(_write_pair(source), key_columns=('FILE_NAME',))
+    (tmp_path / 'link').symlink_to(source)
+    with pytest.raises(ValueError, match='refusing to write over the input'):
+        table.write(tmp_path / 'link' / 'T_index.lbl')
+
+
+def test_write_refuses_label_and_table_in_one_file(make_table: MakeTable,
+                                                   tmp_path: Path) -> None:
+    """A label path equal to the table's own name would be overwritten by the table."""
+    with pytest.raises(ValueError, match='the label and the table would both be'):
+        make_table().write(tmp_path / 'T_index.tab')
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_write_encodes_both_before_writing_either(make_table: MakeTable,
+                                                  tmp_path: Path) -> None:
+    """Text that cannot be encoded stops the write before any file appears."""
+    table = make_table()
+    table.rows[0] = table.rows[0].replace('A1', 'A' + chr(0x3b1))
+    with pytest.raises(ValueError, match='the table has a character'):
+        table.write(tmp_path / 'T_index.lbl')
+    assert list(tmp_path.iterdir()) == []
