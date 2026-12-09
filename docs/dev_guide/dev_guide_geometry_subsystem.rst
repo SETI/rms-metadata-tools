@@ -36,9 +36,12 @@ Suite
 :class:`~metadata_tools.geometry_support.suite.Suite` reads the volume's
 observations through the host's ``from_index`` hook, starts the volume's cache
 of FOV meshgrids, and builds the table list: an inventory table plus the sky,
-ring, and body tables. It loops over observations, building one
-:class:`~metadata_tools.geometry_support.record.Record` each and dispatching it
-to every table. A ``RuntimeError`` is raised if a volume contains more than one
+ring, and body tables. The hook returns an iterator, and the suite streams it:
+each index row is read as its record is built, so a volume's observations are
+never all held at once. The progress total comes from the ``ROWS`` of the index
+label. For each observation the suite builds one
+:class:`~metadata_tools.geometry_support.record.Record` and dispatches it to
+every table. A ``RuntimeError`` is raised if a volume contains more than one
 index file.
 
 Record and prep

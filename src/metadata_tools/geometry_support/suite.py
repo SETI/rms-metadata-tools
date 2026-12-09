@@ -3,9 +3,11 @@
 ################################################################################
 """Suite class orchestrating geometry table generation for one volume."""
 import fnmatch
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import pdsparser
 from filecache import FCPath
 
 import metadata_tools.common as com
@@ -28,8 +30,12 @@ class Suite:
     with :meth:`make_record`, hands it to every table with :meth:`add`, and
     finally writes the tables and labels with :meth:`write`.
 
-    Construction reads the volume's observations through the host's
-    ``from_index`` hook and sets ``observations``, ``meshgrids``, and
+    Construction opens the volume's observations through the host's
+    ``from_index`` hook, which reads the index label and its first row and
+    returns an iterator over the rows; :meth:`create` consumes it once, so a
+    volume's observations are never all held at once. It sets
+    ``observations``, ``nrows`` (the index's row count, for the progress log),
+    ``meshgrids``, and
     ``tables``, the last holding one inventory table plus a sky, ring, and body
     summary table. A volume whose index cannot be found is an error, never a
     silent skip, so a run cannot report a volume done that it never processed.
@@ -100,14 +106,17 @@ class Suite:
 
         logger.info('New geometry index for %s.', self.volume_id)
 
-        # Get observations
-        self.observations: Any
+        # Open the observations. The host reads the label and the first row here,
+        # so a missing index raises now; the other rows are read as create() asks
+        # for them.
+        self.observations: Iterator[Any]
         try:
-            self.observations = config.from_index(index_filename,
-                                                  supplemental_index_filename)
+            self.observations = iter(config.from_index(index_filename,
+                                                       supplemental_index_filename))
         except FileNotFoundError:
             logger.exception('Index file not found for %s', self.volume_id)
             raise
+        self.nrows = _index_row_count(index_filename)
 
         # Initialize data tables
         self.tables: list[InventoryTable | SkyTable | RingTable | BodyTable] = []
@@ -168,16 +177,16 @@ class Suite:
         return int(widths.pop())
 
     #===========================================================================
-    def make_record(self, index: int) -> Record:
+    def make_record(self, observation: Any) -> Record:
         """Create the record for one observation.
 
         Parameters:
-            index: Row index.
+            observation: The host's observation for one index row.
 
         Returns:
             The record describing that observation.
         """
-        return Record(self.observations[index],
+        return Record(observation,
                       self.volume_id,
                       self.meshgrids,
                       self.sampling,
@@ -216,15 +225,15 @@ class Suite:
         """
         logger = com.get_logger()
 
-        # Loop through the observations...
-        nobs = len(self.observations)
+        # Loop through the observations, reading each row as it is reached
+        total = '?' if self.nrows is None else str(self.nrows)
         count = 0
         if not labels_only:
-            for i in range(nobs):
-                name = self.observations[i].basename
+            for (i, observation) in enumerate(self.observations):
+                name = observation.basename
 
                 # Make any sub selection
-                if pattern and fnmatch.filter([self.observations[i].filepath], pattern) == []:
+                if pattern and fnmatch.filter([observation.filepath], pattern) == []:
                     logger.warning("Skipping %s; pattern mismatch.", name)
                     continue
 
@@ -245,10 +254,10 @@ class Suite:
                     break
 
                 # Print a log of progress
-                logger.info("%s  %s %4d/%4d", self.volume_id, file, i+1, nobs)
+                logger.info("%s  %s %4d/%4s", self.volume_id, file, i+1, total)
 
                 # Construct the record for this observation
-                record = self.make_record(i)
+                record = self.make_record(observation)
                 # Update the tables
                 self.add(record)
                 count += 1
@@ -259,3 +268,25 @@ class Suite:
         # Clean up
         hooks.cleanup()
         logger.close()
+
+
+#===============================================================================
+def _index_row_count(index_filename: FCPath) -> int | None:
+    """The number of rows of a volume's index, for the progress log.
+
+    Parameters:
+        index_filename: The index file, or its label; the label beside it is read.
+
+    Returns:
+        The ROWS of the table object that the label describes, or None if the label
+        cannot be read or gives no ROWS, in which case the log omits the total.
+    """
+    try:
+        local = index_filename.with_suffix('.lbl').retrieve()
+        label = pdsparser.Pds3Label(str(local), method='loose')
+    except (OSError, pdsparser.PdsError):
+        return None
+    for value in label.dict.values():
+        if isinstance(value, dict) and 'ROWS' in value:
+            return int(value['ROWS'])
+    return None
