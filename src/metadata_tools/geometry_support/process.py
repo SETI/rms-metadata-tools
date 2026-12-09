@@ -161,9 +161,12 @@ def process_tables(template_name: str,
     if volumes:
         new_only = False
 
-    # By default, exclude the tree's cumulative volume
-    if exclude is None:
-        exclude = [util.get_cumulative_id(output_tree.name)]
+    # Always exclude the tree's cumulative volume, which has no primary index; a
+    # user's or host's exclusions add to it rather than replacing it
+    cumulative_id = util.get_cumulative_id(output_tree.name)
+    exclude = list(exclude or [])
+    if cumulative_id not in exclude:
+        exclude.append(cumulative_id)
 
     # Keep oops from accumulating interpolation tables across images
     limit_quick_caches()

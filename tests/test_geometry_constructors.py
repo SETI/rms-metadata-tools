@@ -495,7 +495,7 @@ def test_suite_init_missing_index_file_logs_and_raises(
                         lambda: types.SimpleNamespace(
                             info=lambda *a, **k: None,
                             exception=lambda msg, *a: logged.append(msg % a)))
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(FileNotFoundError, match=r'GO_0001_supplemental_index\.tab'):
         Suite(tmp_path, tmp_path, tmp_path, metadata_dir=meta,
               index_glob='*_index.tab')
     assert logged == ['Index file not found for GO_0001']
