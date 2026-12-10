@@ -28,10 +28,17 @@ Corrections:
 - **Item 14.** Pixel scales of 0, the documented fill, become -999 (248 rows each), and
   the closest-approach times ``-73T69:12:71Z`` become ``UNK`` (48 rows each).
 - **Item 15.** The three values cut short in E12.6 columns become -999.
+- **Item 8.** Columns 49, 50 and 51 are renamed ENCODING_COMPRESSION_RATIO,
+  ENCODING_MIN_COMPRESSION_RATIO and ENCODING_MAX_COMPRESSION_RATIO, the order of the
+  volumes' IMGINDEX.LBL, each with the DESCRIPTION that goes with its name. The values
+  stay where they are. These renames are made last, so the corrections above name the
+  columns as the original label does.
+- **Item 13.** ``NTV_SAT_TIME_FROM_CLOSEST_APR`` is renamed
+  ``NTV_SAT_TIME_FROM_CLOSEST_APRH``, as the product labels name it.
 
 Not done here: items 4 and 5 (waiting on decisions), 6 (supplement regeneration), 7
-(left as is), 8 and 13 (column renames, waiting to confirm no reader keys on the old
-names), the clock counts of item 10 (on hold), and the supplement parts of items 1 and 2.
+(left as is), the clock counts of item 10 (on hold), and the supplement parts of items 1
+and 2.
 
 Each null is written as the column already writes it, e.g. ``-9.99000e+02`` in an E12.6
 column. Every table is checked before it is written: the changes must lie only in the
@@ -82,6 +89,32 @@ LABEL_EDITS = [
     LabelEdit('NULL_CONSTANT', 'remove', column='EXPOSURE_DURATION'),
 ]
 
+# Items 8 and 13: the column renames, made after every value correction. Each target name
+# of item 8 is in use until its column is renamed, so column 51 goes through a temporary
+# name. Each ratio column's DESCRIPTION moves with its name.
+RATIO_TEMP = 'ENCODING_RATIO_BEING_RENAMED'
+DESCRIPTIONS = {
+    'ENCODING_COMPRESSION_RATIO':     '"ICT or lossless mean compression ratio."',
+    'ENCODING_MIN_COMPRESSION_RATIO': '"ICT or lossless minimum compression ratio."',
+    'ENCODING_MAX_COMPRESSION_RATIO': '"ICT or lossless maximum compression ratio."',
+}
+RENAMES = [
+    ('ENCODING_COMPRESSION_RATIO',     RATIO_TEMP),
+    ('ENCODING_MIN_COMPRESSION_RATIO', 'ENCODING_COMPRESSION_RATIO'),
+    ('ENCODING_MAX_COMPRESSION_RATIO', 'ENCODING_MIN_COMPRESSION_RATIO'),
+    (RATIO_TEMP,                       'ENCODING_MAX_COMPRESSION_RATIO'),
+    ('NTV_SAT_TIME_FROM_CLOSEST_APR',  'NTV_SAT_TIME_FROM_CLOSEST_APRH'),
+]
+RENAME_EDITS = [
+    *[LabelEdit('NAME', 'set', value=new, column=old) for (old, new) in RENAMES],
+    *[LabelEdit('DESCRIPTION', 'set', value=text, column=name)
+      for name, text in DESCRIPTIONS.items()],
+]
+# The names of columns 49 to 51 after the renames, as in IMGINDEX.LBL.
+RATIO_ORDER = ['ENCODING_COMPRESSION_RATIO',
+               'ENCODING_MIN_COMPRESSION_RATIO',
+               'ENCODING_MAX_COMPRESSION_RATIO']
+
 # Item 15: values cut short in E12.6 columns, by (volume, file).
 CUT_SHORT = [
     ('GO_0017', 'C3/RINGS/C0368976000R.LBL', 'HORIZONTAL_PIXEL_SCALE', '-9.990000e+0'),
@@ -92,9 +125,9 @@ CUT_SHORT = [
 ]
 REASON_CUT = '258-15: negative value cut short in E12.6; never real'
 
-# The number of rows each column changes in, over GO_0999: the issue's counts, and for
-# each ratio column the values its labels give (646, 646 and 644) plus the 11,080 zeros
-# that become the null.
+# The number of rows each column changes in, over GO_0999, by the columns' new names: the
+# issue's counts, and for each ratio column the values its labels give (646, 646 and 644)
+# plus the 11,080 zeros that become the null.
 EXPECTED_CUMULATIVE = {
     'DATA_SET_ID': 3993,
     'FRAME_DURATION': 8,
@@ -104,10 +137,10 @@ EXPECTED_CUMULATIVE = {
     'VERTICAL_PIXEL_SCALE': 248 + 2,
     'SLANT_DISTANCE': 1,
     'NTV_TIME_FROM_CLOSEST_APPROACH': 48,
-    'NTV_SAT_TIME_FROM_CLOSEST_APR': 48,
+    'NTV_SAT_TIME_FROM_CLOSEST_APRH': 48,
+    'ENCODING_COMPRESSION_RATIO': 646 + 11080,
     'ENCODING_MIN_COMPRESSION_RATIO': 646 + 11080,
-    'ENCODING_MAX_COMPRESSION_RATIO': 646 + 11080,
-    'ENCODING_COMPRESSION_RATIO': 644 + 11080,
+    'ENCODING_MAX_COMPRESSION_RATIO': 644 + 11080,
 }
 
 
@@ -204,8 +237,15 @@ def correct(tree: Path, volume: str,
     ]
     apply_rules(table, rules)
 
+    # Items 8 and 13.
+    table.edit_label(RENAME_EDITS)
+
     changes = compare_tables(before, table)
     problems = []
+    names = list(table.columns)
+    start = names.index(RATIO_ORDER[0])
+    if names[start:start + 3] != RATIO_ORDER:
+        problems.append(f'the ratio columns are in the order {names[start:start + 3]}')
     if changes.outside != 0:
         problems.append(f'{changes.outside} rows changed between fields')
     if changes.added or changes.removed or changes.moved:
