@@ -86,6 +86,59 @@ def edit_label(text: str, edit: LabelEdit) -> str:
             structural one (OBJECT, END_OBJECT, GROUP, END_GROUP); or if the edited label
             does not parse.
     """
+    result = _apply(text, edit)
+    _check_parses(result, edit)
+    return result
+
+
+#===============================================================================
+def edit_label_all(text: str, edits: list[LabelEdit]) -> str:
+    """Apply several edits to the text of a PDS3 label, in order.
+
+    Each edit's own checks run as it is applied, but the label is parsed only once,
+    after the last edit, since a full parse costs far more than an edit. If that parse
+    fails, the edits are applied again one by one, each parsed, to name the first that
+    breaks the label.
+
+    Parameters:
+        text: The label text.
+        edits: The edits to make; each sees the result of the ones before it.
+
+    Returns:
+        The edited label text.
+
+    Raises:
+        ValueError: As for :func:`edit_label`, from the first edit that fails.
+    """
+    result = text
+    for edit in edits:
+        result = _apply(result, edit)
+    if len(edits) == 0:
+        return result
+    try:
+        PdsLabel.from_string(result)
+    except PdsSyntaxError as err:
+        # Replay with a parse after each edit, which raises at the first bad one. The
+        # replay ends with the same text, so one of its parses must fail.
+        for edit in edits:
+            text = edit_label(text, edit)
+        raise ValueError('the label does not parse after the edits') from err
+    return result
+
+
+#===============================================================================
+def _check_parses(text: str, edit: LabelEdit) -> None:
+    """Raise ValueError if a label does not parse after an edit."""
+    try:
+        PdsLabel.from_string(text)
+    except PdsSyntaxError as err:
+        raise ValueError(f'the label does not parse after editing {edit.keyword} in '
+                         f'{_describe(edit)}') from err
+
+
+#===============================================================================
+def _apply(text: str, edit: LabelEdit) -> str:
+    """Apply one edit, with every check of :func:`edit_label` but the final parse."""
     if edit.keyword in _STRUCTURE_KEYWORDS:
         raise ValueError(f'cannot edit the structural keyword {edit.keyword}')
 
@@ -131,32 +184,7 @@ def edit_label(text: str, edit: LabelEdit) -> str:
         else:
             del lines[statement.first:statement.end]
 
-    result = ''.join(lines)
-    try:
-        PdsLabel.from_string(result)
-    except PdsSyntaxError as err:
-        raise ValueError(f'the label does not parse after editing {edit.keyword} in '
-                         f'{where}') from err
-    return result
-
-
-#===============================================================================
-def edit_label_all(text: str, edits: list[LabelEdit]) -> str:
-    """Apply several edits to the text of a PDS3 label, in order.
-
-    Parameters:
-        text: The label text.
-        edits: The edits to make; each sees the result of the ones before it.
-
-    Returns:
-        The edited label text.
-
-    Raises:
-        ValueError: As for :func:`edit_label`, from the first edit that fails.
-    """
-    for edit in edits:
-        text = edit_label(text, edit)
-    return text
+    return ''.join(lines)
 
 
 #===============================================================================

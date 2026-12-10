@@ -3,6 +3,7 @@
 ################################################################################
 """Tests for editing one keyword of a PDS3 label in place."""
 import pytest
+from pdsparser import PdsLabel
 
 from metadata_tools.index_support.correct import LabelEdit, edit_label, edit_label_all
 
@@ -222,3 +223,31 @@ def test_crlf_in_a_value_is_not_doubled() -> None:
                                          in_table=True))
     assert '  DESCRIPTION                   = "One.\r\nTwo."\r\n' in result
     assert '\r\r' not in result
+
+
+#===============================================================================
+# edit_label_all parses once
+#===============================================================================
+def test_edit_label_all_parses_the_label_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A batch of edits is parsed once, after the last edit, not after each."""
+    parses: list[int] = []
+    real = PdsLabel.from_string
+
+    def counting(text: str) -> object:
+        parses.append(1)
+        return real(text)
+
+    monkeypatch.setattr(PdsLabel, 'from_string', staticmethod(counting))
+    edit_label_all(LABEL, [LabelEdit('INSTRUMENT_NAME', 'set', value='"CAMERA"'),
+                           LabelEdit('UNIT', 'insert', value='"s"', column='VALUE'),
+                           LabelEdit('NULL_CONSTANT', 'remove', column='VALUE')])
+    assert len(parses) == 1
+
+
+def test_edit_label_all_names_the_edit_that_breaks_the_label() -> None:
+    """When the batch does not parse, the error names the first edit that broke it."""
+    with pytest.raises(ValueError,
+                       match='does not parse after editing INSTRUMENT_ID in the top level'):
+        edit_label_all(LABEL, [LabelEdit('INSTRUMENT_NAME', 'set', value='"CAMERA"'),
+                               LabelEdit('INSTRUMENT_ID', 'set', value=''),
+                               LabelEdit('UNIT', 'insert', value='"s"', column='VALUE')])
