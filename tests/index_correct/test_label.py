@@ -251,3 +251,32 @@ def test_edit_label_all_names_the_edit_that_breaks_the_label() -> None:
         edit_label_all(LABEL, [LabelEdit('INSTRUMENT_NAME', 'set', value='"CAMERA"'),
                                LabelEdit('INSTRUMENT_ID', 'set', value=''),
                                LabelEdit('UNIT', 'insert', value='"s"', column='VALUE')])
+
+
+def test_edit_label_all_names_the_breaking_edit_before_a_failing_one() -> None:
+    """An edit that breaks the label is named even when a later edit's checks fail."""
+    with pytest.raises(ValueError,
+                       match='does not parse after editing INSTRUMENT_ID in the top level'):
+        edit_label_all(LABEL, [LabelEdit('INSTRUMENT_ID', 'set', value=''),
+                               LabelEdit('UNIT', 'set', value='"s"', column='VALUE')])
+
+
+def test_edit_label_all_reports_a_failing_edit_after_good_ones() -> None:
+    """With no earlier edit breaking the label, the failing edit's own error is raised."""
+    with pytest.raises(ValueError, match='UNIT occurs 0 times'):
+        edit_label_all(LABEL, [LabelEdit('INSTRUMENT_NAME', 'set', value='"CAMERA"'),
+                               LabelEdit('UNIT', 'set', value='"s"', column='VALUE')])
+
+
+@pytest.mark.parametrize('in_table', [False, True])
+def test_column_opener_with_a_trailing_comment_is_a_column(in_table: bool) -> None:
+    """``OBJECT = COLUMN /* ... */`` opens a column, for column and table edits alike."""
+    label = LABEL.replace('  OBJECT                        = COLUMN',
+                          '  OBJECT                        = COLUMN /* a column */')
+    assert label != LABEL
+    if in_table:
+        edit = LabelEdit('ROWS', 'set', value='4', in_table=True)
+    else:
+        edit = LabelEdit('NULL_CONSTANT', 'set', value='-1', column='VALUE')
+    result = edit_label(label, edit)
+    assert 'COLUMN /* a column */' in result

@@ -97,8 +97,8 @@ def edit_label_all(text: str, edits: list[LabelEdit]) -> str:
 
     Each edit's own checks run as it is applied, but the label is parsed only once,
     after the last edit, since a full parse costs far more than an edit. If that parse
-    fails, the edits are applied again one by one, each parsed, to name the first that
-    breaks the label.
+    fails, or an edit's own checks fail, the edits before it are applied again one by
+    one, each parsed, to name the first that breaks the label.
 
     Parameters:
         text: The label text.
@@ -111,19 +111,37 @@ def edit_label_all(text: str, edits: list[LabelEdit]) -> str:
         ValueError: As for :func:`edit_label`, from the first edit that fails.
     """
     result = text
-    for edit in edits:
-        result = _apply(result, edit)
+    for k, edit in enumerate(edits):
+        try:
+            result = _apply(result, edit)
+        except ValueError:
+            # An earlier edit may have broken the label first; if so, name that one.
+            _replay(text, edits[:k])
+            raise
     if len(edits) == 0:
         return result
     try:
         PdsLabel.from_string(result)
     except PdsSyntaxError as err:
-        # Replay with a parse after each edit, which raises at the first bad one. The
-        # replay ends with the same text, so one of its parses must fail.
-        for edit in edits:
-            text = edit_label(text, edit)
+        # The replay ends with the same text, so one of its parses must fail.
+        _replay(text, edits)
         raise ValueError('the label does not parse after the edits') from err
     return result
+
+
+#===============================================================================
+def _replay(text: str, edits: list[LabelEdit]) -> None:
+    """Apply edits one by one, parsing after each, to raise at the first that breaks.
+
+    Parameters:
+        text: The label text before the edits.
+        edits: The edits to replay.
+
+    Raises:
+        ValueError: From the first edit after which the label does not parse.
+    """
+    for edit in edits:
+        text = edit_label(text, edit)
 
 
 #===============================================================================
@@ -300,7 +318,7 @@ def _scope_owner(statements: list[_Statement], edit: LabelEdit) -> int | None:
     """
     if edit.column is not None:
         found = [i for i, s in enumerate(statements)
-                 if s.keyword == 'OBJECT' and s.value == 'COLUMN'
+                 if _opens_column(s)
                  and _name_of(statements, i) == edit.column]
         if len(found) != 1:
             raise ValueError(f'{len(found)} COLUMN objects are named {edit.column}')
@@ -308,13 +326,23 @@ def _scope_owner(statements: list[_Statement], edit: LabelEdit) -> int | None:
 
     if edit.in_table:
         holders = {s.owner for s in statements
-                   if s.keyword == 'OBJECT' and s.value == 'COLUMN'}
+                   if _opens_column(s)}
         tables = [h for h in holders if h is not None and statements[h].owner is None]
         if len(tables) != 1:
             raise ValueError(f'the label has {len(tables)} table objects with columns')
         return tables[0]
 
     return None
+
+
+#===============================================================================
+def _opens_column(statement: _Statement) -> bool:
+    """True if a statement opens a COLUMN object, as pdsparser reads it.
+
+    A trailing comment, as in ``OBJECT = COLUMN /* ... */``, is ignored.
+    """
+    return (statement.keyword == 'OBJECT'
+            and statement.value.split('/*')[0].strip() == 'COLUMN')
 
 
 #===============================================================================
