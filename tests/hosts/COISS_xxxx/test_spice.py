@@ -57,9 +57,10 @@ def test_cruise_volumes_have_the_primaries_of_the_earlier_release(sclk: str,
                                                                   primary: str) -> None:
     """Every image from the Earth flyby on has a primary, Jupiter through COISS_1007
     and Saturn from COISS_1008, as in the earlier release of these tables."""
-    record = types.SimpleNamespace(observation=None)
+    observation = types.SimpleNamespace(dict={'SPACECRAFT_CLOCK_START_COUNT': sclk})
+    record = types.SimpleNamespace(observation=observation)
     result = bodies_select.get_primary(record,                  # type: ignore[arg-type]
-                                       formats.get_mission_table(), sclk)
+                                       formats.get_mission_table())
     assert result[0] == primary
 
 
