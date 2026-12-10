@@ -216,6 +216,26 @@ def test_process_tables_excludes_the_cumulative_volume_by_default(
     assert sorted(built) == ['GO_0001', 'GO_0002']
 
 
+def test_process_tables_excludes_the_cumulative_volume_with_other_exclusions(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A user's --exclude adds to the cumulative volume's exclusion, not replaces it."""
+    tree = _tree(tmp_path)
+    (Path(tree.as_posix()) / 'GO_0999').mkdir()
+    built: list[str] = []
+
+    class FakeSuite:
+        def __init__(self, indir: str, *a: Any, **k: Any) -> None:
+            built.append(FCPath(indir).name)
+
+        def create(self, **k: Any) -> None:
+            pass
+
+    monkeypatch.setattr(proc, 'Suite', FakeSuite)
+    proc.process_tables('GO_0xxx_supplemental_index',
+                        args=_args(tree, exclude=['GO_0001']))  # type: ignore[arg-type]
+    assert built == ['GO_0002']
+
+
 def test_process_tables_uses_args_exclude_over_parameter(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A user-supplied --exclude (args.exclude) must override the exclude= parameter."""
