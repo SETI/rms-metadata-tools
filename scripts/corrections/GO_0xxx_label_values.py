@@ -17,11 +17,14 @@ Values written (columns ``volume, key, column, old, new, reason``):
   ENCODING_MAX_COMPRESSION_RATIO and ENCODING_COMPRESSION_RATIO (item 8), so the label's
   ratio goes under the first name, its minimum under the second and its maximum under
   the third, as in the tour rows. A row is written where the label gives a value that
-  differs from the table, and also where the label gives 0, with ``old`` equal to
-  ``new``: GO_0xxx.py replaces every other 0 with the new null, and these rows mark the
-  zeros that are real.
+  differs from the table, and also where the label and the table both give 0, with
+  ``old`` equal to ``new``: GO_0xxx.py replaces every other 0 with the new null, and the
+  rows whose ``new`` is 0 mark the zeros that are real.
 - **DATA_SET_ID (item 9)**, where the label's differs from the table's.
-- **FRAME_DURATION (item 10)**, in GO_0016, where the label's differs from the table's.
+- **FRAME_DURATION and SPACECRAFT_CLOCK_START_COUNT (item 10)**, in GO_0016, where the
+  label's differs from the table's. Each SL9 product is the playback image of an on-chip
+  mosaic; the index took both values from one of its shutter events, the labels give the
+  playback image's own.
 
 Usage::
 
@@ -57,6 +60,7 @@ REASON_RATIO = '258-1: compression ratio from the product label'
 REASON_ZERO = '258-1: the product label also gives 0; keep it'
 REASON_DATA_SET = '258-9: DATA_SET_ID from the product label'
 REASON_FRAME = '258-10: FRAME_DURATION from the product label'
+REASON_CLOCK = '258-10: clock count of the playback image, from the product label'
 
 
 #===============================================================================
@@ -122,7 +126,7 @@ def _row_values(volume: str, key: str, table: FixedTable, i: int,
             counts[f'ratio {keyword} not a number: {value!r}'] += 1
             continue
         new = RATIO_FORMAT.format(value)
-        if float(new) == 0.:
+        if float(new) == 0. and float(old) == 0.:
             add(column, old, old, REASON_ZERO)
             counts[f'{column}: label gives 0 (table {old})'] += 1
         elif new != old:
@@ -144,6 +148,11 @@ def _row_values(volume: str, key: str, table: FixedTable, i: int,
         if new != old:
             add('FRAME_DURATION', old, new, REASON_FRAME)
             counts[f'FRAME_DURATION {old} -> {new}'] += 1
+        old = table.field(i, 'SPACECRAFT_CLOCK_START_COUNT')[0]
+        new = str(label['SPACECRAFT_CLOCK_START_COUNT'])
+        if new != old:
+            add('SPACECRAFT_CLOCK_START_COUNT', old, new, REASON_CLOCK)
+            counts['SPACECRAFT_CLOCK_START_COUNT from label'] += 1
 
     return rows
 

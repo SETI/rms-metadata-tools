@@ -20,8 +20,10 @@ Corrections:
   ``NULL_CONSTANT``: 301 rows give a real exposure of 0.
 - **Item 9.** ``DATA_SET_ID`` from the product labels: V1.0 to V1.1 in the 3,993 tour
   rows.
-- **Item 10, frame durations only.** The 8 GO_0016 rows with ``FRAME_DURATION`` 2.333
-  get the labels' 8.667. The clock counts are on hold.
+- **Item 10.** The 26 SL9 rows of GO_0016 get the labels' ``SPACECRAFT_CLOCK_START_COUNT``,
+  the count of the playback image, and the 8 with ``FRAME_DURATION`` 2.333 get the labels'
+  8.667. The index took both from one shutter event of each on-chip mosaic.
+  ``IMAGE_ID`` and ``IMAGE_TIME`` stay as the labels give them.
 - **Item 11.** ``SMEAR_MAGNITUDE`` 0.1 (all 3,993 tour rows) becomes the null, -999.
 - **Item 12.** ``SOLAR_DISTANCE`` 777909100, the documented fill, becomes -999 (5,354
   rows).
@@ -37,8 +39,7 @@ Corrections:
   ``NTV_SAT_TIME_FROM_CLOSEST_APRH``, as the product labels name it.
 
 Not done here: items 4 and 5 (waiting on decisions), 6 (supplement regeneration), 7
-(left as is), the clock counts of item 10 (on hold), and the supplement parts of items 1
-and 2.
+(left as is), and the supplement parts of items 1 and 2.
 
 Each null is written as the column already writes it, e.g. ``-9.99000e+02`` in an E12.6
 column. Every table is checked before it is written: the changes must lie only in the
@@ -131,6 +132,7 @@ REASON_CUT = '258-15: negative value cut short in E12.6; never real'
 EXPECTED_CUMULATIVE = {
     'DATA_SET_ID': 3993,
     'FRAME_DURATION': 8,
+    'SPACECRAFT_CLOCK_START_COUNT': 26,
     'SMEAR_MAGNITUDE': 3993,
     'SOLAR_DISTANCE': 5354,
     'HORIZONTAL_PIXEL_SCALE': 248 + 2,
@@ -153,8 +155,8 @@ def main() -> None:
     parser.add_argument('--volumes', nargs='+', help='volumes to correct (default: all)')
     parser.add_argument('--check', action='store_true', help='report only; write nothing')
     args = parser.parse_args()
-    if args.output_tree.resolve() == args.metadata_tree.resolve():
-        parser.error('the output tree must differ from the metadata tree')
+    if args.output_tree.resolve().is_relative_to(args.metadata_tree.resolve()):
+        parser.error('the output tree must not be in the metadata tree')
 
     all_volumes = sorted(p.name for p in args.metadata_tree.glob('GO_0[0-9][0-9][0-9]'))
     volumes = args.volumes or all_volumes
@@ -223,7 +225,8 @@ def correct(tree: Path, volume: str,
     # Item 1: every other ratio of 0 becomes the null; the zeros a label gives stay.
     rules: list[Rule] = []
     for column in RATIO_COLUMNS:
-        real_zeros = {c.key for c in label_values if c.column == column and c.old == c.new}
+        real_zeros = {c.key for c in label_values
+                      if c.column == column and float(c.new) == 0.}
         rules.append(replace(substitute(f'258-1 {column}', column, {'0.000': F83_NULL}),
                              keys=frozenset(keys - real_zeros)))
 
