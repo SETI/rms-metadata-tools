@@ -24,6 +24,10 @@ Corrections:
   wide (item 1).
 - **Item 5.** ``UNKNOWN`` becomes ``UNK``, as the labels write it, in ``IMAGE_ID`` and
   ``EARTH_RECEIVED_TIME``.
+- **Not in the issue.** ``C4388816`` (VGISS_6212) gives ``IMAGE_TIME`` = ``UNK``, where
+  its label gives 1981-08-22T05:29:35, which is its ``STOP_TIME`` in the supplement cut
+  to the second, as every other row's is. It is the only row whose ``STOP_TIME`` has no
+  hundredths of a second, which is likely why the time was lost. It gets the label's.
 
 ``IMAGE_ID``, ``IMAGE_TIME`` and ``EARTH_RECEIVED_TIME`` declare ``NULL_CONSTANT =
 "UNK"``. The values of items 2 and 4 are pinned in ``VGISS_xxxx_index_values.csv`` and
@@ -51,6 +55,7 @@ from pathlib import Path
 from metadata_tools.index_support.correct import (
     FixedTable,
     LabelEdit,
+    ValueCorrection,
     apply_rules,
     apply_value_corrections,
     compare_tables,
@@ -90,6 +95,9 @@ DESCRIPTION_NOTES = {
     },
 }
 
+# Not in the issue: a time the raw image index lost, by (volume, file, old, new).
+LOST_TIME = ('VGISS_6212', 'DATA/C43888XX/C4388816_RAW.LBL', 'UNK', '1981-08-22T05:29:35')
+
 # Items 3 and 5
 PLACEHOLDERS = {'0000Z1+000': 'UNK', '0000Z2+000': 'UNK', 'UNKNOWN': 'UNK'}
 
@@ -99,7 +107,7 @@ ALLOWED = {'raw_image_index': {'EXPOSURE_DURATION', 'IMAGE_TIME', 'IMAGE_ID',
 
 # The number of rows each column changes in, summed over the volumes of each collection;
 # each cumulative must change the same. Over the four: 13 exposures (the 11 plaque images,
-# C4070710, and C3940530 of item 2), 16 times, 284 IMAGE_IDs (250 UNKNOWN and 34
+# C4070710, and C3940530 of item 2), 16 times and C4388816's, 284 IMAGE_IDs (250 UNKNOWN and 34
 # placeholders) and 1,524 EARTH_RECEIVED_TIMEs, as the issue counts them. The 796
 # exposures that item 4 lists as truncated are whole in the table: only the 7 bytes the
 # labels declare (item 1) cut them short.
@@ -107,7 +115,7 @@ EXPECTED: dict[str, dict[str, dict[str, int]]] = {
     'VGISS_5xxx': {'raw_image_index': {'EXPOSURE_DURATION': 11, 'IMAGE_ID': 13},
                    'supplemental_index': {}},
     'VGISS_6xxx': {'raw_image_index': {'EXPOSURE_DURATION': 2, 'IMAGE_ID': 21,
-                                       'IMAGE_TIME': 16},
+                                       'IMAGE_TIME': 16 + 1},
                    'supplemental_index': {'START_TIME': 16, 'STOP_TIME': 16}},
     'VGISS_7xxx': {'raw_image_index': {'EARTH_RECEIVED_TIME': 878, 'IMAGE_ID': 88},
                    'supplemental_index': {}},
@@ -202,6 +210,12 @@ def correct(path: Path, volume: str, kind: str) -> tuple[FixedTable, Counter[str
                                                                 cumulative=cumulative)
                                     if c.key in keys])
     if kind == 'raw_image_index':
+        (time_volume, name, old, new) = LOST_TIME
+        key = (time_volume, name) if cumulative else (name,)
+        if key in keys:
+            apply_value_corrections(table, [ValueCorrection(
+                key=key, column='IMAGE_TIME', old=old, new=new, volume=time_volume,
+                reason="the label's IMAGE_TIME, lost from the index")])
         apply_rules(table, [substitute('260-3/5 IMAGE_ID', 'IMAGE_ID', PLACEHOLDERS),
                             substitute('260-5 ERT', 'EARTH_RECEIVED_TIME',
                                        {'UNKNOWN': 'UNK'})])
