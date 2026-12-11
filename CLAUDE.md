@@ -69,6 +69,9 @@ Core engine modules:
 
 - `index_support/` — `IndexTable` (`table.py`), `process_index()`/`get_args()` (`process.py`),
   and the built-in `key__<NAME>` functions (`key_fns.py`); builds supplemental index tables.
+  `index_support/correct/` holds guarded corrections (reorder, value, rule, insert, label
+  edit) to existing fixed-width tables such as primary indexes; each collection's
+  corrections are a script in `scripts/corrections/` that calls it, not a CLI.
 - `geometry_support/` — geometry table generation: `process.py` (entry point), `suite.py`
   (`Suite`), `record.py` (`Record`), `tables.py` (the table classes), `prep.py`, `masks.py`,
   `meshgrids.py` (the FOV meshgrid samples each observation's own `fov` plus the host's
