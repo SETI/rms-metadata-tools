@@ -518,7 +518,8 @@ def test_suite_init_builds_tables_and_meshgrids(
                 'templates' / 'GO_0xxx_supplemental_index.lbl')
     suite = Suite(tmp_path, tmp_path, template, metadata_dir=meta,
                   index_glob='*_index.tab')
-    assert suite.observations == ['obs']
+    assert list(suite.observations) == ['obs']
+    assert suite.nrows is None                # the stand-in index has no label
     assert suite.meshgrids == {'m': 1}
     # Each table's label states the sampling it was generated with.
     assert all(table.label_fields == {'SAMPLING': 8, 'BODY_SAMPLES': 16}

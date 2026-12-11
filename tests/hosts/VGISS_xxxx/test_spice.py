@@ -12,8 +12,6 @@ from metadata_tools.geometry_support import formats
 # (see the integration marker in pyproject.toml).
 pytestmark = pytest.mark.integration
 
-pytest.importorskip('host_voyager.oops', reason='rms-host-voyager is not installed')
-
 
 @pytest.fixture(scope='module', autouse=True)
 def voyager_host() -> None:

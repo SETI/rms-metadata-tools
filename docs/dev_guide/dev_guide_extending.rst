@@ -103,7 +103,8 @@ and may override two engine defaults:
        ...
 
 ``geometry_config.py`` must provide the default selection, the body-selection
-``MISSION_TABLE`` (and its ``EXCEPTIONS``), the ``from_index`` reader, and,
+``MISSION_TABLE`` (and its ``EXCEPTIONS``), the ``from_index`` reader, which
+returns an iterator over the volume's observations, and,
 if any mission-table row is keyed by spacecraft clock, the spacecraft ID:
 
 .. code-block:: python

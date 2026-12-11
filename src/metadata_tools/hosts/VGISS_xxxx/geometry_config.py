@@ -3,6 +3,7 @@
 This module defines the mission table and other settings used to compute geometry
 tables for the VGISS_5xxx, VGISS_6xxx, VGISS_7xxx, and VGISS_8xxx collections.
 """
+from collections.abc import Iterator
 from typing import Any
 
 from host_voyager.oops import VoyagerISS
@@ -106,8 +107,8 @@ MISSION_TABLE: list[Any] = [
                 '1989-10-15'), EXCEPTIONS, 'NEPTUNE', [],  NEPTUNE_MOONS,     [])]
 
 #=========================================================================================
-def from_index(index_filename: Any, supplemental_index_filename: Any = None) -> list[Any]:
-    """Return one observation per row of the raw-image index.
+def from_index(index_filename: Any, supplemental_index_filename: Any = None) -> Iterator[Any]:
+    """Return an iterator over the observations of the raw-image index rows.
 
     Parameters:
         index_filename: Path to the label of the volume's raw-image index.
@@ -115,8 +116,6 @@ def from_index(index_filename: Any, supplemental_index_filename: Any = None) -> 
             index, which holds each image's start time and clock counts.
 
     Returns:
-        The observations of the index, in row order.
+        An iterator over the observations of the index, in row order.
     """
-    observations: list[Any] = VoyagerISS.from_index(index_filename,
-                                                    supplement=supplemental_index_filename)
-    return observations
+    return VoyagerISS.from_index(index_filename, supplement=supplemental_index_filename)

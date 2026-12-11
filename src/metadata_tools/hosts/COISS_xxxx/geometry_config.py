@@ -3,6 +3,7 @@
 This module defines the mission table and other settings used to compute geometry
 tables for the COISS_1xxx and COISS_2xxx collections.
 """
+from collections.abc import Iterator
 from typing import Any
 
 from host_cassini.oops import CassiniISS
@@ -67,8 +68,8 @@ MISSION_TABLE: list[Any] = [
                 '1884215387.221'), EXCEPTIONS, 'SATURN',  [],  SATURN_MOONS,      [])]
 
 #=========================================================================================
-def from_index(index_filename: Any, supplemental_index_filename: Any = None) -> list[Any]:
-    """Return one observation per index row.
+def from_index(index_filename: Any, supplemental_index_filename: Any = None) -> Iterator[Any]:
+    """Return an iterator over the observations of the index rows.
 
     Parameters:
         index_filename: Path to the label of the index file.
@@ -76,7 +77,6 @@ def from_index(index_filename: Any, supplemental_index_filename: Any = None) -> 
             unused, since the Cassini ISS index holds everything the host needs.
 
     Returns:
-        The observations of the index, in row order.
+        An iterator over the observations of the index, in row order.
     """
-    observations: list[Any] = CassiniISS.from_index(index_filename)
-    return observations
+    return CassiniISS.from_index(index_filename)
