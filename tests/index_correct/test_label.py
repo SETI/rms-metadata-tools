@@ -276,7 +276,11 @@ def test_column_opener_with_a_trailing_comment_is_a_column(in_table: bool) -> No
     assert label != LABEL
     if in_table:
         edit = LabelEdit('ROWS', 'set', value='4', in_table=True)
+        expected = label.replace('  ROWS                          = 3\r\n',
+                                 '  ROWS                          = 4\r\n')
     else:
         edit = LabelEdit('NULL_CONSTANT', 'set', value='-1', column='VALUE')
-    result = edit_label(label, edit)
-    assert 'COLUMN /* a column */' in result
+        expected = label.replace('    NULL_CONSTANT               = -99.00\r\n',
+                                 '    NULL_CONSTANT               = -1\r\n')
+    assert expected != label
+    assert edit_label(label, edit) == expected
