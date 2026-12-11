@@ -25,6 +25,6 @@ def test_go_corrections_check(tmp_path: Path) -> None:
     result = subprocess.run([sys.executable, str(SCRIPT), tree, str(tmp_path), '--check'],
                             capture_output=True, text=True, env=env, check=False)
     assert result.returncode == 0, result.stderr
-    assert 'GO_0999: 14662 rows still match their volumes' in result.stdout
+    assert 'GO_0999: 14672 rows still match their volumes' in result.stdout
     assert 'counts match the volumes and the expected numbers' in result.stdout
     assert list(tmp_path.iterdir()) == []

@@ -18,6 +18,10 @@ Corrections:
   whether or not the columns are renamed for item 8.
 - **Item 2, index part.** ``EXPOSURE_DURATION`` no longer declares 0 as its
   ``NULL_CONSTANT``: 301 rows give a real exposure of 0.
+- **Item 5.** GO_0018 and GO_0999 get the ten rows of ``REDO/C3/JUPITER`` that they
+  lacked, built from the volume's IMGINDEX.TAB and pinned in ``GO_0xxx_redo_rows.csv``
+  (see ``GO_0xxx_label_values.py``), each in IMGINDEX.TAB's place. They are added before
+  any other correction, which then applies to them as to every row.
 - **Item 9.** ``DATA_SET_ID`` from the product labels: V1.0 to V1.1 in the 3,993 tour
   rows.
 - **Item 10.** The 26 SL9 rows of GO_0016 get the labels' ``SPACECRAFT_CLOCK_START_COUNT``,
@@ -38,13 +42,14 @@ Corrections:
 - **Item 13.** ``NTV_SAT_TIME_FROM_CLOSEST_APR`` is renamed
   ``NTV_SAT_TIME_FROM_CLOSEST_APRH``, as the product labels name it.
 
-Not done here: items 4 and 5 (waiting on decisions), 6 (supplement regeneration), 7
-(left as is), and the supplement parts of items 1 and 2.
+Not done here: item 4 (a supplement DESCRIPTION), 6 (supplement regeneration), 7 (left
+as is), and the supplement parts of items 1 and 2.
 
 Each null is written as the column already writes it, e.g. ``-9.99000e+02`` in an E12.6
 column. Every table is checked before it is written: the changes must lie only in the
-named columns, no row may move, be added or removed, no byte between fields may change,
-and the cumulative must still match its volumes wherever it did before.
+named columns, no row may be removed or move but for the rows added, only item 5's rows
+may be added, no byte between fields may change, and the cumulative must still match its
+volumes wherever it did before, and in every added row.
 
 Usage::
 
@@ -56,6 +61,7 @@ tables are written to OUTPUT_TREE/GO_nnnn/. With ``--check``, nothing is written
 the counts are reported.
 """
 import argparse
+import csv
 import sys
 from collections import Counter
 from dataclasses import replace
@@ -69,11 +75,15 @@ from metadata_tools.index_support.correct import (
     apply_rules,
     apply_value_corrections,
     compare_tables,
+    insert_rows,
     read_corrections,
+    reorder_rows,
     substitute,
 )
 
 LABEL_VALUES = Path(__file__).with_name('GO_0xxx_label_values.csv')
+REDO_ROWS = Path(__file__).with_name('GO_0xxx_redo_rows.csv')
+REDO_VOLUME = 'GO_0018'
 CUMULATIVE = 'GO_0999'
 VOLUME_KEY = ('FILE_SPECIFICATION_NAME',)
 CUMULATIVE_KEY = ('VOLUME_ID', 'FILE_SPECIFICATION_NAME')
@@ -209,6 +219,7 @@ def correct(tree: Path, volume: str,
     before = FixedTable.read(path, key_columns=key_columns)
     table = FixedTable.read(path, key_columns=key_columns)
     cumulative = volume == CUMULATIVE
+    added = _insert_redo_rows(table, volume)
     keys = set(table.keys())
 
     table.edit_label(LABEL_EDITS)
@@ -251,8 +262,11 @@ def correct(tree: Path, volume: str,
         problems.append(f'the ratio columns are in the order {names[start:start + 3]}')
     if changes.outside != 0:
         problems.append(f'{changes.outside} rows changed between fields')
-    if changes.added or changes.removed or changes.moved:
-        problems.append('rows were added, removed or moved')
+    if set(changes.added) != added or len(changes.removed) > 0:
+        problems.append(f'rows were removed, or other rows added: {changes.added}')
+    order = table.keys()
+    if [k for k in order if k not in added] != before.keys():
+        problems.append('rows moved')
     extra = sorted(set(changes.fields) - set(EXPECTED_CUMULATIVE))
     if len(extra) > 0:
         problems.append(f'unexpected columns changed: {extra}')
@@ -262,12 +276,51 @@ def correct(tree: Path, volume: str,
 
 
 #===============================================================================
+def _insert_redo_rows(table: FixedTable, volume: str) -> set[tuple[str, ...]]:
+    """Item 5: add the pinned GO_0018 rows to GO_0018 or GO_0999, each in its place.
+
+    Parameters:
+        table: The table, changed in place.
+        volume: Its volume ID.
+
+    Returns:
+        The keys of the rows added; none for any other volume.
+
+    Raises:
+        ValueError: If a row cannot be added, or the row it goes before is missing.
+    """
+    if volume not in (REDO_VOLUME, CUMULATIVE):
+        return set()
+    with REDO_ROWS.open(newline='', encoding='utf-8') as f:
+        entries = list(csv.DictReader(f))
+    old = table.keys()
+    count = len(table.rows)
+    insert_rows(table, [e['row'] + table.record_terminator() for e in entries])
+    new = [table.key(i) for i in range(count, len(table.rows))]
+
+    goes_before: dict[tuple[str, ...], list[tuple[str, ...]]] = {}
+    for entry, key in zip(entries, new, strict=True):
+        before = (REDO_VOLUME, entry['before']) if volume == CUMULATIVE \
+            else (entry['before'],)
+        goes_before.setdefault(before, []).append(key)
+    missing = sorted(set(goes_before) - set(old))
+    if len(missing) > 0:
+        raise ValueError(f'{volume}: no rows {missing} for the new rows to go before')
+    order = []
+    for key in old:
+        order += goes_before.get(key, [])
+        order.append(key)
+    reorder_rows(table, order)
+    return set(new)
+
+
+#===============================================================================
 def check_cumulative(tree: Path, cumulative: FixedTable,
                      corrected: dict[str, FixedTable]) -> None:
     """Check that the cumulative still matches each corrected volume.
 
     Every cumulative row that was identical to its volume's row before must be identical
-    after.
+    after, and so must every row added to both.
 
     Parameters:
         tree: The metadata GO_0xxx directory.
@@ -280,15 +333,19 @@ def check_cumulative(tree: Path, cumulative: FixedTable,
     before = FixedTable.read(tree / CUMULATIVE / f'{CUMULATIVE}_index.lbl',
                              key_columns=CUMULATIVE_KEY)
     positions = cumulative.key_map()
+    old_positions = before.key_map()
     checked = 0
     for volume, table in corrected.items():
         if volume == CUMULATIVE:
             continue
         original = FixedTable.read(tree / volume / f'{volume}_index.lbl',
                                    key_columns=VOLUME_KEY)
+        original_positions = original.key_map()
         for i, (name,) in enumerate(table.keys()):
             j = positions[(volume, name)]
-            if before.rows[j] == original.rows[i]:
+            new = (name,) not in original_positions
+            if new or before.rows[old_positions[(volume, name)]] == \
+                    original.rows[original_positions[(name,)]]:
                 checked += 1
                 if cumulative.rows[j] != table.rows[i]:
                     raise ValueError(f'{CUMULATIVE} no longer matches {volume} for {name}')
