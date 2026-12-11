@@ -177,8 +177,8 @@ def main() -> None:
     parser.add_argument('--volumes', nargs='+', help='volumes to correct (default: all)')
     parser.add_argument('--check', action='store_true', help='report only; write nothing')
     args = parser.parse_args()
-    if args.output.resolve() == args.metadata.resolve():
-        parser.error('the output directory must differ from the metadata directory')
+    if args.output.resolve().is_relative_to(args.metadata.resolve()):
+        parser.error('the output directory must not be in the metadata directory')
 
     found = {p.name: p.parent.name
              for p in args.metadata.glob('COISS_[12]xxx/COISS_[12][0-9][0-9][0-9]')}
