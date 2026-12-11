@@ -256,7 +256,8 @@ def correct(tree: Path, volume: str,
 
     changes = compare_tables(before, table)
     problems = []
-    names = list(table.columns)
+    # By byte position, not label order: the values were mapped by position.
+    names = sorted(table.columns, key=lambda name: table.columns[name].start)
     start = names.index(RATIO_ORDER[0])
     if names[start:start + 3] != RATIO_ORDER:
         problems.append(f'the ratio columns are in the order {names[start:start + 3]}')

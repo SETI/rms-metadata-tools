@@ -98,16 +98,21 @@ def main() -> None:
     parser.add_argument('out_csv', type=Path, help='the CSV file to write')
     args = parser.parse_args()
 
+    redo_csv = args.out_csv.with_name(REDO_FILE)
+    if args.out_csv.resolve() == redo_csv.resolve():
+        parser.error(f'out_csv may not be {REDO_FILE}, which this script also writes')
     rows: list[dict[str, str]] = []
     counts: Counter[str] = Counter()
     volumes = sorted(p.name for p in args.metadata_tree.glob('GO_00[0-2][0-9]')
                      if p.name != 'GO_0999')
+    if len(volumes) == 0:
+        parser.error(f'no GO_00nn volume directories in {args.metadata_tree}')
     for volume in volumes:
         table = FixedTable.read(args.metadata_tree / volume / f'{volume}_index.lbl',
                                 key_columns=KEY_COLUMNS)
         if volume == REDO_VOLUME:
             new_rows = redo_rows(table, args.volumes_tree / volume)
-            _write_redo_rows(args.out_csv.with_name(REDO_FILE), new_rows)
+            _write_redo_rows(redo_csv, new_rows)
             insert_rows(table, [row + table.record_terminator() for _, row in new_rows])
             counts[f'{volume}: rows built from IMGINDEX.TAB'] += len(new_rows)
         for i in range(len(table.rows)):
