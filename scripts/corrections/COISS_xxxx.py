@@ -3,8 +3,8 @@
 ################################################################################
 """Correct the Cassini ISS index tables, COISS_1001 to COISS_2116 and the cumulatives.
 
-Applies the items of SETI/rms-data-projects#253 that need no further decision to each
-volume's ``COISS_nnnn_index.tab`` and its label, and the same corrections to the
+Applies the items of SETI/rms-data-projects#253, as settled in the answers on the
+issue, to each volume's ``COISS_nnnn_index.tab`` and its label, and the same corrections to the
 cumulative ``COISS_1999`` and ``COISS_2999``.
 
 Corrections:
@@ -12,6 +12,15 @@ Corrections:
 - **Item 1.** Clock counts that lost their trailing zeros get them back: ``.12``
   becomes ``.120`` and a count with no point gets ``.000``, as the labels write them
   (1,016 start and 914 stop counts).
+- **Items 2 and 3.** The 427 early cruise images (COISS_1001, to ``N1343357427_1``) with
+  the shutter enabled and a nonzero exposure get the start count one exposure before
+  the stop count, from the Cassini spacecraft clock kernel, and ``START_TIME`` =
+  ``IMAGE_TIME`` less the exposure. Both are pinned in ``COISS_xxxx_early_cruise.csv``,
+  which ``COISS_xxxx_early_cruise.py`` writes. The disabled early cruise images are
+  item 9's.
+- **Items 4 and 14, and question 6.** ``MISSION_PHASE_NAME`` is the phase of the row's
+  ``START_TIME`` by the rule of SETI/rms-data-projects#133, which OPUS uses: every row
+  of COISS_1999 and 385,945 of COISS_2999. Its DESCRIPTION says so.
 - **Item 5.** ``BIAS_STRIP_MEAN`` and ``DARK_STRIP_MEAN`` no longer declare 0, a real
   value, as their ``NULL_CONSTANT``; nor do ``EMISSION_ANGLE`` and ``INCIDENCE_ANGLE``.
   ``COMMAND_FILE_NAME``'s ``NULL_CONTANT`` is spelled ``NULL_CONSTANT``. In rows with no
@@ -19,9 +28,16 @@ Corrections:
   ``CENTER_LATITUDE`` or ``CENTER_LONGITUDE`` of 0 becomes -1e32, the columns' declared
   fill. ``INST_CMPRS_RATE``'s two null constants are left as they are: each table
   declares the one it writes.
-- **Item 7.** Provisional and misspelled target names become the official ones, except
-  ``K07S4``, which is held: its images point at Anthe, not at the Aegaeon the issue
-  gives.
+- **Item 6.** The DESCRIPTIONs of ``MINIMUM_RING_RADIUS`` and ``MAXIMUM_RING_RADIUS``
+  say what the markers -0.001 and 1e+97 go with. The values are left as they are.
+- **Item 7.** Provisional and misspelled target names become the official ones.
+  ``K07S4`` is Anthe, not the Aegaeon the issue gives: all 127 of its images point at
+  Anthe.
+- **Item 9.** In every frame whose shutter was disabled, both clock counts are the stop
+  count, the image number, and ``START_TIME``, ``STOP_TIME`` and ``IMAGE_MID_TIME`` are
+  ``IMAGE_TIME``, all marking the start of the exposure window, as the labels define
+  them: 688 later cruise frames whose start was one exposure earlier, and the 116
+  early cruise frames of item 2.
 - **Item 8.** Each label names the mission, the instrument host and the instrument.
 - **Item 11.** ``N1855753770_1`` (COISS_2108) is ``FULL``, not ``SUM4``. Its geometry
   needs rerunning.
@@ -37,11 +53,12 @@ Corrections:
   of the other labels, taken from COISS_2114's, whose columns they share; item 5 then
   corrects them like every other label.
 - **Item 16.** An ``INST_CMPRS_RATIO`` of -999 becomes -1e32, the declared null.
+- **Question 5.** ``W1338920255_1`` (COISS_1001), a dark frame, carries the
+  ``IMAGE_TIME`` of the frame before it. Its four times become its clock count's,
+  2000-157T18:08:00.484.
 
-Not done here: items 2, 3 and 4 (the early-cruise clock counts, start times and phases:
-2 and 4 need values computed once by a helper and pinned, and 3 is due with them), 6
-(the meaning of the ring-radius markers), 9 (the definition of a shutter-disabled
-frame's counts), 10 (not an index problem), and ``K07S4`` (item 7).
+Not done here: item 10 (not an index problem), and the recomputing of the -0.001 ring
+radii (item 6).
 
 Every table is checked before it is written: the changes must lie only in the named
 columns and in the expected numbers of rows, no row may move, be added or removed, no
@@ -74,11 +91,13 @@ from metadata_tools.index_support.correct import (
     apply_value_corrections,
     compare_tables,
     permute_items,
+    read_corrections,
     sort_members,
     substitute,
 )
 
 INPUTS = Path(__file__).with_name('COISS_xxxx_inputs.sha256')
+EARLY_CRUISE = Path(__file__).with_name('COISS_xxxx_early_cruise.csv')
 CUMULATIVES = {'COISS_1xxx': 'COISS_1999', 'COISS_2xxx': 'COISS_2999'}
 VOLUME_KEY = ('FILE_NAME',)
 CUMULATIVE_KEY = ('VOLUME_ID', 'FILE_NAME')
@@ -100,8 +119,9 @@ SPECIAL_KEYWORDS = ('NULL_CONSTANT', 'NULL_CONTANT', 'NOT_APPLICABLE_CONSTANT',
 ANGLE_COLUMNS = ('EMISSION_ANGLE', 'INCIDENCE_ANGLE', 'CENTER_LATITUDE',
                  'CENTER_LONGITUDE')
 
-# Item 7, less K07S4
+# Item 7
 TARGETS = {
+    'K07S4': 'ANTHE',
     'S12_2004': 'S/2004 S 12',
     'SKADI': 'SKATHI',
     'THRYM': 'THRYMR',
@@ -125,6 +145,19 @@ INSTRUMENT_EDITS = [
 # Item 11
 MODE = ('COISS_2108', 'N1855753770_1.IMG', 'SUM4', 'FULL')
 
+# Question 5 on the issue: a dark frame that took the IMAGE_TIME of the frame before it.
+# The time is its clock count's, by the offset of the frames on either side.
+WRONG_TIME = ('COISS_1001', 'W1338920255_1.IMG', '2000-157T18:05:28.485',
+              '2000-157T18:08:00.484')
+TIME_COLUMNS = ('IMAGE_TIME', 'START_TIME', 'STOP_TIME', 'IMAGE_MID_TIME')
+
+# Item 9: in a frame whose shutter was disabled, both counts and all four times mark the
+# start of the exposure window, the image number and IMAGE_TIME.
+DISABLED_COLUMNS = {'SPACECRAFT_CLOCK_START_COUNT': 'SPACECRAFT_CLOCK_STOP_COUNT',
+                    'START_TIME': 'IMAGE_TIME',
+                    'STOP_TIME': 'IMAGE_TIME',
+                    'IMAGE_MID_TIME': 'IMAGE_TIME'}
+
 # Item 13
 OBSERVATION_TYPE_DESCRIPTION = (
     'The purposes of this image, for example OPNAV, SCIENCE, CALIBRATION, ENGINEERING '
@@ -132,36 +165,80 @@ OBSERVATION_TYPE_DESCRIPTION = (
     'parameter set description.) The image label gives them as a set; this column '
     "lists the set's members, up to five, in alphabetical order, separated by commas.")
 
-# Item 14
-PHASES = {
-    'APPROACH_SCIENCE': 'APPROACH SCIENCE',
-    'SPACE_SCIENCE': 'SPACE SCIENCE',
-    'SCIENCE_CRUISE': 'SCIENCE CRUISE',
+# Items 4 and 14 and question 6: the mission phase of each row's START_TIME, by the
+# rule settled in SETI/rms-data-projects#133 and used by OPUS: the first of these
+# ranges that contains the date, each from its first day up to, not including, its last.
+PHASES = [
+    ('VENUS 1 ENCOUNTER',        '1998-116', '1998-117'),
+    ('VENUS 2 ENCOUNTER',        '1999-175', '1999-176'),
+    ('EARTH ENCOUNTER',          '1999-230', '1999-231'),
+    ('JUPITER ENCOUNTER',        '2000-365', '2000-366'),
+    ('PHOEBE ENCOUNTER',         '2004-163', '2004-164'),
+    ('SATURN ORBIT INSERTION',   '2004-183', '2004-184'),
+    ('TITAN A ENCOUNTER',        '2004-300', '2004-301'),
+    ('TITAN B ENCOUNTER',        '2004-348', '2004-349'),
+    ('INTERPLANETARY CRUISE',    '1997-001', '1999-312'),
+    ('OUTER CRUISE',             '1999-312', '2002-189'),
+    ('SCIENCE CRUISE',           '2002-189', '2004-012'),
+    ('APPROACH SCIENCE',         '2004-012', '2004-163'),
+    ('TOUR PRE-HUYGENS',         '2004-163', '2004-359'),
+    ('HUYGENS PROBE SEPARATION', '2004-359', '2004-360'),
+    ('HUYGENS DESCENT',          '2004-360', '2005-014'),
+    ('TITAN C HUYGENS',          '2005-014', '2005-015'),
+    ('TOUR (PRIME MISSION)',     '2005-015', '2008-183'),
+    ('EQUINOX MISSION (XM)',     '2008-183', '2010-273'),
+    ('SOLSTICE MISSION (XXM)',   '2010-273', '2020-001'),
+]
+PHASE_DESCRIPTION = (
+    'Mission phase of which this image is a part, from the date of its START_TIME. A '
+    'one-day encounter or event, such as JUPITER ENCOUNTER or SATURN ORBIT INSERTION, '
+    'takes its own day; every other date takes the cruise phase or mission period that '
+    'contains it.')
+
+# Item 6: what the two ring radius markers go with, as read from the data; no
+# documentation of either has been found.
+RING_DESCRIPTIONS = {
+    'MAXIMUM_RING_RADIUS': (
+        'Maximum ringplane radius in image. A value of 1e+97 is not a radius: it goes '
+        'with an image in which part of the field of view never meets the ring plane in '
+        "front of the camera, so that the ring plane's horizon is in view and the "
+        'footprint has no outer bound.'),
+    'MINIMUM_RING_RADIUS': (
+        'Minimum ringplane radius in image. A value of -0.001 is not a radius: in '
+        "volumes COISS_1001 to COISS_2021 it goes with an image that contains the "
+        "planet's center, so that the footprint reaches radius 0, though a few rows give "
+        'it without the center in view, and a few with the center in view give a '
+        'radius. Later volumes give such an image an ordinary positive minimum.'),
 }
 
 # The number of rows each column changes in, summed over the volumes of each
 # collection; each cumulative must change the same.
 EXPECTED: dict[str, dict[str, int]] = {
     'COISS_1xxx': {
-        'SPACECRAFT_CLOCK_START_COUNT': 44,
+        # item 1, 44; items 2 and 9, 427 and 804; one row is in both 1 and 9
+        'SPACECRAFT_CLOCK_START_COUNT': 44 + 427 + 804 - 1,
         'SPACECRAFT_CLOCK_STOP_COUNT': 5,
+        'START_TIME': 427 + 688 + 1,
+        'STOP_TIME': 1,
+        'IMAGE_TIME': 1,
+        'IMAGE_MID_TIME': 804 + 1,
         'EMISSION_ANGLE': 8464,
         'INCIDENCE_ANGLE': 8464,
         'CENTER_LATITUDE': 8464,
         'CENTER_LONGITUDE': 8464,
         'INST_CMPRS_PARAM': 3394,
         'IMAGE_OBSERVATION_TYPE': 821,
-        'MISSION_PHASE_NAME': 4088,
+        'MISSION_PHASE_NAME': 35878,
     },
     'COISS_2xxx': {
         'SPACECRAFT_CLOCK_START_COUNT': 972,
         'SPACECRAFT_CLOCK_STOP_COUNT': 909,
         'CENTER_LONGITUDE': 2094,
-        'TARGET_NAME': 344,
+        'TARGET_NAME': 344 + 127,
         'INSTRUMENT_MODE_ID': 1,
         'INST_CMPRS_PARAM': 23085,
         'IMAGE_OBSERVATION_TYPE': 738,
-        'MISSION_PHASE_NAME': 10675,
+        'MISSION_PHASE_NAME': 385945,
         'INST_CMPRS_RATIO': 128,
     },
 }
@@ -247,10 +324,12 @@ def correct(path: Path, volume: str, key_columns: tuple[str, ...],
     # Item 15, then items 5, 8 and 13
     if volume in BARE_VOLUMES:
         table.edit_label(_declaration_edits(table, template))
+    descriptions = {'IMAGE_OBSERVATION_TYPE': OBSERVATION_TYPE_DESCRIPTION,
+                    'MISSION_PHASE_NAME': PHASE_DESCRIPTION, **RING_DESCRIPTIONS}
     table.edit_label(LABEL_EDITS + INSTRUMENT_EDITS + [
-        LabelEdit('DESCRIPTION', 'set', column='IMAGE_OBSERVATION_TYPE',
-                  value=_wrapped(table.label, 'IMAGE_OBSERVATION_TYPE',
-                                 OBSERVATION_TYPE_DESCRIPTION))])
+        LabelEdit('DESCRIPTION', 'set', column=column,
+                  value=_wrapped(table.label, column, text))
+        for column, text in descriptions.items()])
 
     # Item 11
     (mode_volume, mode_file, old, new) = MODE
@@ -259,6 +338,26 @@ def correct(path: Path, volume: str, key_columns: tuple[str, ...],
         apply_value_corrections(table, [ValueCorrection(
             key=key, column='INSTRUMENT_MODE_ID', old=old, new=new,
             reason='253-11: the image label gives FULL', volume=mode_volume)])
+
+    keys = set(table.keys())
+
+    # Items 2 and 3: the early cruise start counts and times, pinned
+    apply_value_corrections(table, [c for c in read_corrections(EARLY_CRUISE,
+                                                                cumulative=cumulative)
+                                    if c.key in keys])
+
+    # Question 5: W1338920255_1's times
+    (time_volume, time_file, old, new) = WRONG_TIME
+    key = (time_volume, time_file) if cumulative else (time_file,)
+    if key in keys:
+        apply_value_corrections(table, [ValueCorrection(
+            key=key, column=c, old=old, new=new, volume=time_volume,
+            reason="253 Q5: the IMAGE_TIME of the frame before; the clock count's time")
+            for c in TIME_COLUMNS])
+
+    # Item 9, then the phases of the corrected start times
+    apply_value_corrections(table, _disabled_corrections(table))
+    apply_value_corrections(table, _phase_corrections(table))
 
     # Item 5: zero angles in rows with no target geometry
     no_geometry = frozenset(table.key(i) for i in range(len(table.rows))
@@ -272,7 +371,6 @@ def correct(path: Path, volume: str, key_columns: tuple[str, ...],
         substitute('253-7', 'TARGET_NAME', TARGETS),
         permute_items('253-12', 'INST_CMPRS_PARAM', [1, 3, 0, 2]),
         sort_members('253-13', 'IMAGE_OBSERVATION_TYPE', joiner=','),
-        substitute('253-14', 'MISSION_PHASE_NAME', PHASES),
         substitute('253-16', 'INST_CMPRS_RATIO', {'-999': FILL}),
     ]
     apply_rules(table, rules)
@@ -285,7 +383,8 @@ def correct(path: Path, volume: str, key_columns: tuple[str, ...],
         problems.append('rows were added, removed or moved')
     allowed = {'SPACECRAFT_CLOCK_START_COUNT', 'SPACECRAFT_CLOCK_STOP_COUNT',
                *ANGLE_COLUMNS, 'TARGET_NAME', 'INSTRUMENT_MODE_ID', 'INST_CMPRS_PARAM',
-               'IMAGE_OBSERVATION_TYPE', 'MISSION_PHASE_NAME', 'INST_CMPRS_RATIO'}
+               'IMAGE_OBSERVATION_TYPE', 'MISSION_PHASE_NAME', 'INST_CMPRS_RATIO',
+               *TIME_COLUMNS}
     extra = sorted(set(changes.fields) - allowed)
     if len(extra) > 0:
         problems.append(f'unexpected columns changed: {extra}')
@@ -328,6 +427,57 @@ def _pad_clocks(values: list[str]) -> list[str]:
             continue
         result.append(match.group(1) + '.' + (match.group(2) or '').ljust(3, '0'))
     return result
+
+
+#===============================================================================
+def _disabled_corrections(table: FixedTable) -> list[ValueCorrection]:
+    """Item 9: the corrections that make each shutter-disabled frame follow one rule.
+
+    Its start count becomes its stop count, and its start, stop and mid times its
+    IMAGE_TIME, where they differ.
+    """
+    corrections = []
+    for i in range(len(table.rows)):
+        if table.field(i, 'SHUTTER_STATE_ID')[0] != 'DISABLED':
+            continue
+        for column, source in DISABLED_COLUMNS.items():
+            old = table.field(i, column)[0]
+            new = table.field(i, source)[0]
+            if old != new:
+                corrections.append(ValueCorrection(
+                    key=table.key(i), column=column, old=old, new=new,
+                    reason=f'253-9: a disabled frame\'s {column} is its {source}'))
+    return corrections
+
+
+#===============================================================================
+def _phase_corrections(table: FixedTable) -> list[ValueCorrection]:
+    """Items 4 and 14: the corrections that give each row the phase of its START_TIME.
+
+    Raises:
+        ValueError: If a START_TIME is not a time, or falls in no range.
+    """
+    corrections = []
+    for i in range(len(table.rows)):
+        start = table.field(i, 'START_TIME')[0]
+        if re.fullmatch(r'\d{4}-\d{3}T[\d:.]+Z?', start) is None:
+            raise ValueError(f'{table.key(i)}: START_TIME {start!r} is not a time')
+        new = _phase(start[:8])
+        old = table.field(i, 'MISSION_PHASE_NAME')[0]
+        if old != new:
+            corrections.append(ValueCorrection(
+                key=table.key(i), column='MISSION_PHASE_NAME', old=old, new=new,
+                reason='253-4/14: the phase of the START_TIME, by the rule of #133'))
+    return corrections
+
+
+#===============================================================================
+def _phase(day: str) -> str:
+    """The mission phase of a day, given as YYYY-DDD."""
+    for name, first, end in PHASES:
+        if first <= day < end:
+            return name
+    raise ValueError(f'{day} is in no mission phase')
 
 
 #===============================================================================
