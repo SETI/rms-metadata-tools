@@ -1,0 +1,33 @@
+volume,key,column,old,new,reason
+VGISS_6101,DATA/C27830XX/C2783018_RAW.LBL,STOP_TIME,UNK,1980-03-20T20:48:02.63,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C27830XX/C2783018_RAW.LBL,START_TIME,UNK,1980-03-20T20:47:47.27,260-2: one exposure before the time of the clock stop count
+VGISS_6101,DATA/C27830XX/C2783021_RAW.LBL,STOP_TIME,UNK,1980-03-20T20:50:26.63,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C27830XX/C2783021_RAW.LBL,START_TIME,UNK,1980-03-20T20:50:25.91,260-2: one exposure before the time of the clock stop count
+VGISS_6101,DATA/C29297XX/C2929725_RAW.LBL,STOP_TIME,UNK,1980-05-08T18:29:39.64,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C29297XX/C2929725_RAW.LBL,START_TIME,UNK,1980-05-08T18:29:39.63,260-2: one exposure before the time of the clock stop count
+VGISS_6101,DATA/C32146XX/C3214656_RAW.LBL,STOP_TIME,UNK,1980-08-11T18:06:10.21,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32146XX/C3214656_RAW.LBL,START_TIME,UNK,1980-08-11T18:05:54.85,260-2: one exposure before the time of the clock stop count
+VGISS_6101,DATA/C32146XX/C3214657_RAW.LBL,STOP_TIME,UNK,1980-08-11T18:06:58.21,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32146XX/C3214657_RAW.LBL,START_TIME,UNK,1980-08-11T18:06:46.69,260-2: one exposure before the time of the clock stop count
+VGISS_6101,DATA/C32147XX/C3214709_RAW.LBL,STOP_TIME,UNK,1980-08-11T18:16:34.21,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32147XX/C3214709_RAW.LBL,START_TIME,UNK,1980-08-11T18:16:34.21,260-2: one exposure before the time of the clock stop count
+VGISS_6101,DATA/C32147XX/C3214710_RAW.LBL,STOP_TIME,UNK,1980-08-11T18:17:22.21,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32147XX/C3214710_RAW.LBL,START_TIME,UNK,1980-08-11T18:17:22.21,260-2: one exposure before the time of the clock stop count
+VGISS_6101,DATA/C32156XX/C3215613_RAW.LBL,STOP_TIME,UNK,1980-08-12T01:31:46.22,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32156XX/C3215613_RAW.LBL,START_TIME,UNK,1980-08-12T01:31:46.22,260-2: one exposure before the time of the clock stop count
+VGISS_6101,DATA/C32156XX/C3215623_RAW.LBL,STOP_TIME,UNK,1980-08-12T01:39:46.22,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32156XX/C3215623_RAW.LBL,START_TIME,UNK,1980-08-12T01:39:46.22,260-2: one exposure before the time of the clock stop count
+VGISS_6201,DATA/C38333XX/C3833325_RAW.LBL,STOP_TIME,UNK,1981-02-18T01:38:14.97,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C38333XX/C3833325_RAW.LBL,START_TIME,UNK,1981-02-18T01:37:59.61,260-2: one exposure before the time of the clock stop count
+VGISS_6201,DATA/C38333XX/C3833330_RAW.LBL,STOP_TIME,UNK,1981-02-18T01:42:14.97,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C38333XX/C3833330_RAW.LBL,START_TIME,UNK,1981-02-18T01:41:59.61,260-2: one exposure before the time of the clock stop count
+VGISS_6201,DATA/C39402XX/C3940251_RAW.LBL,STOP_TIME,UNK,1981-03-25T17:10:59.95,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C39402XX/C3940251_RAW.LBL,START_TIME,UNK,1981-03-25T17:10:59.95,260-2: one exposure before the time of the clock stop count
+VGISS_6201,DATA/C39402XX/C3940254_RAW.LBL,STOP_TIME,UNK,1981-03-25T17:13:23.95,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C39402XX/C3940254_RAW.LBL,START_TIME,UNK,1981-03-25T17:13:23.95,260-2: one exposure before the time of the clock stop count
+VGISS_6201,DATA/C39405XX/C3940530_RAW.LBL,STOP_TIME,UNK,1981-03-25T19:18:11.95,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C39405XX/C3940530_RAW.LBL,START_TIME,UNK,1981-03-25T19:18:11.94,260-2: one exposure before the time of the clock stop count
+VGISS_6201,DATA/C39405XX/C3940532_RAW.LBL,STOP_TIME,UNK,1981-03-25T19:19:47.95,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C39405XX/C3940532_RAW.LBL,START_TIME,UNK,1981-03-25T19:19:47.94,260-2: one exposure before the time of the clock stop count
+VGISS_6201,DATA/C39405XX/C3940533_RAW.LBL,STOP_TIME,UNK,1981-03-25T19:20:35.95,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C39405XX/C3940533_RAW.LBL,START_TIME,UNK,1981-03-25T19:20:35.94,260-2: one exposure before the time of the clock stop count

@@ -1,0 +1,30 @@
+volume,key,column,old,new,reason
+VGISS_5107,DATA/C15656XX/C1565616_RAW.LBL,EXPOSURE_DURATION,0.4800,0.0125,260-4: the exposure the VICAR header gives
+VGISS_5107,DATA/C15656XX/C1565618_RAW.LBL,EXPOSURE_DURATION,0.7200,0.0150,260-4: the exposure the VICAR header gives
+VGISS_5107,DATA/C15656XX/C1565620_RAW.LBL,EXPOSURE_DURATION,0.7200,0.0225,260-4: the exposure the VICAR header gives
+VGISS_5107,DATA/C15656XX/C1565622_RAW.LBL,EXPOSURE_DURATION,0.7200,0.0300,260-4: the exposure the VICAR header gives
+VGISS_5107,DATA/C15656XX/C1565630_RAW.LBL,EXPOSURE_DURATION,0.2400,0.0075,260-4: the exposure the VICAR header gives
+VGISS_5107,DATA/C15656XX/C1565632_RAW.LBL,EXPOSURE_DURATION,0.3600,0.0150,260-4: the exposure the VICAR header gives
+VGISS_5107,DATA/C15656XX/C1565634_RAW.LBL,EXPOSURE_DURATION,0.4800,0.0300,260-4: the exposure the VICAR header gives
+VGISS_5107,DATA/C15656XX/C1565644_RAW.LBL,EXPOSURE_DURATION,0.7200,0.0900,260-4: the exposure the VICAR header gives
+VGISS_5107,DATA/C15657XX/C1565702_RAW.LBL,EXPOSURE_DURATION,0.4800,0.0300,260-4: the exposure the VICAR header gives
+VGISS_5107,DATA/C15657XX/C1565704_RAW.LBL,EXPOSURE_DURATION,0.7200,0.0450,260-4: the exposure the VICAR header gives
+VGISS_5107,DATA/C15657XX/C1565706_RAW.LBL,EXPOSURE_DURATION,0.9600,0.0600,260-4: the exposure the VICAR header gives
+VGISS_6101,DATA/C27830XX/C2783018_RAW.LBL,IMAGE_TIME,UNK,1980-03-20T20:48:02,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C27830XX/C2783021_RAW.LBL,IMAGE_TIME,UNK,1980-03-20T20:50:26,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C29297XX/C2929725_RAW.LBL,IMAGE_TIME,UNK,1980-05-08T18:29:39,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32146XX/C3214656_RAW.LBL,IMAGE_TIME,UNK,1980-08-11T18:06:10,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32146XX/C3214657_RAW.LBL,IMAGE_TIME,UNK,1980-08-11T18:06:58,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32147XX/C3214709_RAW.LBL,IMAGE_TIME,UNK,1980-08-11T18:16:34,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32147XX/C3214710_RAW.LBL,IMAGE_TIME,UNK,1980-08-11T18:17:22,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32156XX/C3215613_RAW.LBL,IMAGE_TIME,UNK,1980-08-12T01:31:46,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6101,DATA/C32156XX/C3215623_RAW.LBL,IMAGE_TIME,UNK,1980-08-12T01:39:46,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C38333XX/C3833325_RAW.LBL,IMAGE_TIME,UNK,1981-02-18T01:38:14,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C38333XX/C3833330_RAW.LBL,IMAGE_TIME,UNK,1981-02-18T01:42:14,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C39402XX/C3940251_RAW.LBL,IMAGE_TIME,UNK,1981-03-25T17:10:59,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C39402XX/C3940254_RAW.LBL,IMAGE_TIME,UNK,1981-03-25T17:13:23,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C39405XX/C3940530_RAW.LBL,EXPOSURE_DURATION,-99.9999,0.0050,260-2: the exposure the VICAR header gives; the label gives none
+VGISS_6201,DATA/C39405XX/C3940530_RAW.LBL,IMAGE_TIME,UNK,1981-03-25T19:18:11,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C39405XX/C3940532_RAW.LBL,IMAGE_TIME,UNK,1981-03-25T19:19:47,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C39405XX/C3940533_RAW.LBL,IMAGE_TIME,UNK,1981-03-25T19:20:35,"260-2: the time of the clock stop count, from the Voyager clock kernel"
+VGISS_6201,DATA/C40707XX/C4070710_RAW.LBL,EXPOSURE_DURATION,0.0090,0.0900,260-4: the exposure the VICAR header gives
