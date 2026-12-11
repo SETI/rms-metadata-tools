@@ -26,8 +26,14 @@ object per table kind, with no output directory:
        geom.BodyTable(level='summary'),
        geom.RingTable(level='summary'),
        geom.InventoryTable(),
-       idx.IndexTable(qualifier='supplemental'),
    ]
+   if FCPath(template_path).is_file():
+       tables.append(idx.IndexTable(qualifier='supplemental'))
+
+The supplemental index is gathered only for a host that has a supplemental
+index template (``<HOST>_supplemental_index.lbl``). A host with no index stage,
+such as ``COISS_xxxx``, has none: its supplemental indexes, the cumulative one
+included, are those already in the holdings.
 
 Each table object is used only for its ``qualifier`` and ``level``, which name
 the per-volume files to gather (for example ``<vol>_body_summary.tab`` or
