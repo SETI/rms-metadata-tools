@@ -39,8 +39,6 @@ Corrections:
   them: 688 later cruise frames whose start was one exposure earlier, and the 116
   early cruise frames of item 2.
 - **Item 8.** Each label names the mission, the instrument host and the instrument.
-- **Item 11.** ``N1855753770_1`` (COISS_2108) is ``FULL``, not ``SUM4``. Its geometry
-  needs rerunning.
 - **Item 12.** ``INST_CMPRS_PARAM`` takes the labels' order: the index's second,
   fourth, first and third elements. A permutation cannot be recognized once applied, so
   every input table must match the checksum pinned in ``COISS_xxxx_inputs.sha256``;
@@ -57,8 +55,9 @@ Corrections:
   ``IMAGE_TIME`` of the frame before it. Its four times become its clock count's,
   2000-157T18:08:00.484.
 
-Not done here: item 10 (not an index problem), and the recomputing of the -0.001 ring
-radii (item 6).
+Not done here: item 10 (not an index problem), item 11 (the index's ``SUM4`` for
+``N1855753770_1`` is right: the image is 256 by 256, although its label and VICAR header
+say ``FULL``), and the recomputing of the -0.001 ring radii (item 6).
 
 Every table is checked before it is written: the changes must lie only in the named
 columns and in the expected numbers of rows, no row may move, be added or removed, no
@@ -141,9 +140,6 @@ INSTRUMENT_EDITS = [
     LabelEdit('INSTRUMENT_NAME', 'insert', value='"IMAGING SCIENCE SUBSYSTEM"'),
     LabelEdit('INSTRUMENT_ID', 'insert', value='{"ISSNA", "ISSWA"}'),
 ]
-
-# Item 11
-MODE = ('COISS_2108', 'N1855753770_1.IMG', 'SUM4', 'FULL')
 
 # Question 5 on the issue: a dark frame that took the IMAGE_TIME of the frame before it.
 # The time is its clock count's, by the offset of the frames on either side.
@@ -235,7 +231,6 @@ EXPECTED: dict[str, dict[str, int]] = {
         'SPACECRAFT_CLOCK_STOP_COUNT': 909,
         'CENTER_LONGITUDE': 2094,
         'TARGET_NAME': 344 + 127,
-        'INSTRUMENT_MODE_ID': 1,
         'INST_CMPRS_PARAM': 23085,
         'IMAGE_OBSERVATION_TYPE': 738,
         'MISSION_PHASE_NAME': 385945,
@@ -331,14 +326,6 @@ def correct(path: Path, volume: str, key_columns: tuple[str, ...],
                   value=_wrapped(table.label, column, text))
         for column, text in descriptions.items()])
 
-    # Item 11
-    (mode_volume, mode_file, old, new) = MODE
-    key = (mode_volume, mode_file) if cumulative else (mode_file,)
-    if volume == mode_volume or (cumulative and key in set(table.keys())):
-        apply_value_corrections(table, [ValueCorrection(
-            key=key, column='INSTRUMENT_MODE_ID', old=old, new=new,
-            reason='253-11: the image label gives FULL', volume=mode_volume)])
-
     keys = set(table.keys())
 
     # Items 2 and 3: the early cruise start counts and times, pinned
@@ -382,7 +369,7 @@ def correct(path: Path, volume: str, key_columns: tuple[str, ...],
     if changes.added or changes.removed or changes.moved:
         problems.append('rows were added, removed or moved')
     allowed = {'SPACECRAFT_CLOCK_START_COUNT', 'SPACECRAFT_CLOCK_STOP_COUNT',
-               *ANGLE_COLUMNS, 'TARGET_NAME', 'INSTRUMENT_MODE_ID', 'INST_CMPRS_PARAM',
+               *ANGLE_COLUMNS, 'TARGET_NAME', 'INST_CMPRS_PARAM',
                'IMAGE_OBSERVATION_TYPE', 'MISSION_PHASE_NAME', 'INST_CMPRS_RATIO',
                *TIME_COLUMNS}
     extra = sorted(set(changes.fields) - allowed)
