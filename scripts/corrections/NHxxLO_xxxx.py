@@ -19,14 +19,22 @@ Corrections:
 - **Item 3.** The index's ``PRODUCT_CREATION_TIME`` is the label's, a date and time, in
   every row: in 8 volumes the date differs, and in all 14 the index gave a date alone.
   The column is declared a TIME, as in the supplement, not a DATE.
+- **Item 4.** In the supplement, each column of a vector, distance or quaternion that
+  the product label gives as ``"N/A"`` takes a fill value that is never real, in place of
+  0: ``-999.00`` in the ``F14.2`` positions and distances, ``-99.9999`` in the ``F8.4``
+  velocities, and ``-9.0000000000`` in the ``F13.10`` quaternion. No label gives
+  ``SC_EARTH_VELOCITY_VECTOR``, so its three columns take the fill in every row. Every
+  one of these columns declares its fill as its ``NULL_CONSTANT``, and none declares 0.
 - **Item 5.** The supplement's ``QUATERNIAN_1`` to ``_4`` are renamed ``QUATERNION_1`` to
   ``_4``.
-- **Item 6, in part.** Both tables' ``TARGET_NAME`` DESCRIPTIONs say that the moons of
-  Jupiter are named without the labels' ``J<n>`` prefix, which OPUS relies on.
+- **Item 6.** The supplement's ``SEQUENCE_ID`` is the label's, and its
+  ``EXPOSURE_DURATION`` is the label's to 0.1 ms, declared ``F7.4``. Both tables'
+  ``TARGET_NAME`` DESCRIPTIONs say that the moons of Jupiter are named without the
+  labels' ``J<n>`` prefix, which OPUS relies on.
 
-Not done here: item 4 (the supplement's null constants and fill values) and the rest of
-item 6 (``SEQUENCE_ID``'s prefix and the full precision of ``EXPOSURE_DURATION``), which
-need the product labels or a wider column.
+The label values of items 4 and 6 are pinned in ``NHxxLO_xxxx_label_values.csv``, which
+``NHxxLO_xxxx_label_values.py`` writes from the product labels, so this run reads no
+product label.
 
 Every table is checked before it is written: the changes must lie only in the named
 columns and in the expected numbers of rows, no row may be added or removed and only the
@@ -43,6 +51,7 @@ are written to OUTPUT/NHnnLO_nnnn/. With ``--check``, nothing is written and onl
 counts are reported.
 """
 import argparse
+import dataclasses
 import re
 import textwrap
 from collections import Counter
@@ -54,6 +63,7 @@ from metadata_tools.index_support.correct import (
     ValueCorrection,
     apply_value_corrections,
     compare_tables,
+    read_corrections,
     reorder_rows,
 )
 
@@ -87,17 +97,59 @@ CREATION_EDITS = [
 RENAMES = [LabelEdit('NAME', 'set', value=f'QUATERNION_{n}', column=f'QUATERNIAN_{n}')
            for n in range(1, 5)]
 
+# Item 4: the fill value written for "N/A", by the column's FORMAT, and the columns that
+# declare it. SC_EARTH_VELOCITY_VECTOR, which no label gives, is filled in every row.
+LABEL_VALUES = Path(__file__).with_name('NHxxLO_xxxx_label_values.csv')
+FILLS = {'F14.2': ('-999.00', '-999.'), 'F8.4': ('-99.9999', '-99.9999'),
+         'F13.10': ('-9.0000000000', '-9.')}
+EARTH_VELOCITY = [f'SC_EARTH_VELOCITY_VECTOR_{c}' for c in 'XYZ']
+NULL_COLUMNS = (
+    [f'{v}_{c}' for v in ('SC_TARGET_POSITION_VECTOR', 'SC_TARGET_VELOCITY_VECTOR')
+     for c in 'XYZ']
+    + ['TARGET_CENTER_DISTANCE']
+    + [f'{v}_{c}' for v in ('TARGET_SUN_POSITION_VECTOR', 'TARGET_SUN_VELOCITY_VECTOR')
+       for c in 'XYZ']
+    + ['SOLAR_DISTANCE']
+    + [f'{v}_{c}' for v in ('SC_SUN_POSITION_VECTOR', 'SC_SUN_VELOCITY_VECTOR')
+       for c in 'XYZ']
+    + ['SPACECRAFT_SOLAR_DISTANCE']
+    + [f'SC_EARTH_POSITION_VECTOR_{c}' for c in 'XYZ'] + EARTH_VELOCITY
+    + ['SC_GEOCENTRIC_DISTANCE']
+    + [f'QUATERNIAN_{n}' for n in range(1, 5)])
+# The supplement columns items 4 and 6 may change.
+SUPPLEMENT_COLUMNS = (set(NULL_COLUMNS) | {c.replace('QUATERNIAN', 'QUATERNION')
+                                           for c in NULL_COLUMNS}
+                      | {'SEQUENCE_ID', 'EXPOSURE_DURATION'})
+EARTH_NOTE = ' No product label gives this vector; every row gives the null constant.'
+REASON_EARTH = '262-4: no label gives SC_EARTH_VELOCITY_VECTOR'
+# The reasons of the pinned label values, which the CSV leaves empty, by column.
+REASON_SEQUENCE = "262-6: the label's SEQUENCE_ID"
+REASON_EXPOSURE = "262-6: the label's EXPOSURE_DURATION, to 0.1 ms"
+REASON_MISSING = '262-4: the label gives N/A'
+
 # Item 6
 TARGET_NOTE = (" The moons of Jupiter are named without the 'J<n> ' prefix that their "
                "product labels give, for example IO for 'J1 IO'.")
 
 # The number of rows each column changes in, over each cumulative; each must equal the
 # sum over its volumes.
+# The columns of the rows whose labels give no target geometry.
+TARGET_GEOMETRY = NULL_COLUMNS[:14]
+
+
+def _supplement_expected(rows: int, targetless: int, quaternions: int) -> dict[str, int]:
+    """The supplement changes of a cumulative of `rows` rows."""
+    return ({'EXPOSURE_DURATION': rows, 'SEQUENCE_ID': 991}
+            | dict.fromkeys(EARTH_VELOCITY, rows)
+            | dict.fromkeys(TARGET_GEOMETRY, targetless)
+            | {f'QUATERNION_{n}': quaternions for n in range(1, 5)})
+
+
 EXPECTED = {
     'NHxxLO_1999': {'index': {'PRODUCT_CREATION_TIME': 21753, 'TARGET_NAME': 269},
-                    'supplemental_index': {}},
+                    'supplemental_index': _supplement_expected(21753, 2636, 24)},
     'NHxxLO_2999': {'index': {'PRODUCT_CREATION_TIME': 21688, 'TARGET_NAME': 269},
-                    'supplemental_index': {}},
+                    'supplemental_index': _supplement_expected(21688, 2571, 24)},
 }
 
 
@@ -182,8 +234,15 @@ def correct(metadata: Path, volume: str) -> tuple[FixedTable, FixedTable,
     # Item 1
     moved = reorder_rows(index, supplement.keys()) > 0
 
-    # Items 5 and 6
-    supplement.edit_label(RENAMES + [_target_note(supplement)])
+    # Items 4 and 6, before the renames of item 5
+    apply_value_corrections(supplement, _supplement_corrections(supplement, volume))
+
+    # Items 4, 5 and 6
+    supplement.edit_label(_null_edits(supplement)
+                          + [LabelEdit('FORMAT', 'set', value='"F7.4"',
+                                       column='EXPOSURE_DURATION')]
+                          + [_note(supplement, c, EARTH_NOTE) for c in EARTH_VELOCITY]
+                          + RENAMES + [_target_note(supplement)])
     index.edit_label(CREATION_EDITS + [_target_note(index)])
 
     # Items 2 and 3
@@ -211,8 +270,8 @@ def correct(metadata: Path, volume: str) -> tuple[FixedTable, FixedTable,
                         {'TARGET_NAME', 'PRODUCT_CREATION_TIME'},
                         may_move=volume in OUT_OF_STEP),
         'supplemental_index': _check(volume, 'supplemental_index',
-                                     before['supplemental_index'], supplement, set(),
-                                     may_move=False),
+                                     before['supplemental_index'], supplement,
+                                     SUPPLEMENT_COLUMNS, may_move=False),
     }
     if index.keys() != supplement.keys():
         raise ValueError(f'{volume}: the index and the supplement are not in step')
@@ -220,19 +279,89 @@ def correct(metadata: Path, volume: str) -> tuple[FixedTable, FixedTable,
 
 
 #===============================================================================
-def _target_note(table: FixedTable) -> LabelEdit:
-    """Item 6: the edit that adds the note on the moons of Jupiter to TARGET_NAME.
+def _supplement_corrections(supplement: FixedTable,
+                            volume: str) -> list[ValueCorrection]:
+    """Items 4 and 6: the supplement's corrections from the pinned label values, with
+    the fill value for "N/A", and the fill of SC_EARTH_VELOCITY_VECTOR in every row.
+
+    A volume takes the values pinned for it, and a cumulative those of its series, so a
+    pinned row missing from the table is refused.
+    """
+    series = CUMULATIVES.get(volume)
+    corrections = []
+    for c in read_corrections(LABEL_VALUES, cumulative=True):
+        if (c.volume.endswith(series) if series else c.volume == volume):
+            if c.new == 'N/A':
+                c = dataclasses.replace(c, new=_fill(supplement, c.column)[0],
+                                        reason=REASON_MISSING)
+            elif c.column == 'SEQUENCE_ID':
+                c = dataclasses.replace(c, reason=REASON_SEQUENCE)
+            elif c.column == 'EXPOSURE_DURATION':
+                c = dataclasses.replace(c, reason=REASON_EXPOSURE)
+            else:
+                raise ValueError(f'{LABEL_VALUES.name}: no reason for {c.column}')
+            corrections.append(c)
+    for i in range(len(supplement.rows)):
+        for column in EARTH_VELOCITY:
+            corrections.append(ValueCorrection(
+                key=supplement.key(i), column=column, old='0.0000',
+                new=_fill(supplement, column)[0], reason=REASON_EARTH))
+    return corrections
+
+
+#===============================================================================
+def _fill(table: FixedTable, column: str) -> tuple[str, str]:
+    """Item 4: a column's fill value, as written and as declared."""
+    fmt = table.columns[column].fmt
+    if fmt not in FILLS:
+        raise ValueError(f'{column} has the FORMAT {fmt}, which has no fill value')
+    return FILLS[fmt]
+
+
+#===============================================================================
+def _null_edits(table: FixedTable) -> list[LabelEdit]:
+    """Item 4: the edits that declare each column's fill as its NULL_CONSTANT."""
+    edits = []
+    for column in NULL_COLUMNS:
+        value = _fill(table, column)[1]
+        if re.search(r'^\s*NULL_CONSTANT\s*=', _column_block(table, column), re.M):
+            edits.append(LabelEdit('NULL_CONSTANT', 'set', value=value, column=column))
+        else:
+            edits.append(LabelEdit('NULL_CONSTANT', 'insert', value=value, column=column,
+                                   after='FORMAT'))
+    return edits
+
+
+#===============================================================================
+def _column_block(table: FixedTable, column: str) -> str:
+    """The text of a column's COLUMN object in the label."""
+    block = re.search(rf'^\s*NAME\s*=\s*{column}\s*$(.*?)^\s*END_OBJECT',
+                      table.label, flags=re.S | re.M)
+    if block is None:
+        raise ValueError(f'the label has no column {column}')
+    return block.group(1)
+
+
+#===============================================================================
+def _note(table: FixedTable, column: str, note: str) -> LabelEdit:
+    """The edit that adds a note to a column's DESCRIPTION.
 
     The original lines are kept as they are; the note starts a new line, wrapped as the
     labels wrap their descriptions, from the first column to column 78 at most.
     """
-    block = re.search(r'NAME\s*=\s*TARGET_NAME\s.*?^\s*DESCRIPTION\s*=\s*"(.*?)"',
+    block = re.search(rf'NAME\s*=\s*{column}\s.*?^\s*DESCRIPTION\s*=\s*"(.*?)"',
                       table.label, flags=re.S | re.M)
     if block is None:
-        raise ValueError('TARGET_NAME has no DESCRIPTION')
+        raise ValueError(f'{column} has no DESCRIPTION')
     value = ('"' + block.group(1).replace('\r', '') + '\n'
-             + '\n'.join(textwrap.wrap(TARGET_NOTE.strip() + '"', 78)))
-    return LabelEdit('DESCRIPTION', 'set', value=value, column='TARGET_NAME')
+             + '\n'.join(textwrap.wrap(note.strip() + '"', 78)))
+    return LabelEdit('DESCRIPTION', 'set', value=value, column=column)
+
+
+#===============================================================================
+def _target_note(table: FixedTable) -> LabelEdit:
+    """Item 6: the edit that adds the note on the moons of Jupiter to TARGET_NAME."""
+    return _note(table, 'TARGET_NAME', TARGET_NOTE)
 
 
 #===============================================================================
