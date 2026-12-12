@@ -123,7 +123,7 @@ def main() -> None:
         parser.error(f'not in the metadata directory: {unknown}')
     for cumulative, series in CUMULATIVES.items():
         # A cumulative is checked against every volume of its series, so it needs them.
-        needed = {v for v in found if v.endswith(series)}
+        needed = {v for v in VOLUMES if v.endswith(series)}
         if cumulative in volumes and not needed <= set(volumes):
             parser.error(f'{cumulative} can be corrected only with every volume of its '
                          f'series: {sorted(needed - set(volumes))}')
