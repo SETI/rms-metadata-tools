@@ -28,8 +28,12 @@ Corrections:
   ``CENTER_LATITUDE`` or ``CENTER_LONGITUDE`` of 0 becomes -1e32, the columns' declared
   fill. ``INST_CMPRS_RATE``'s two null constants are left as they are: each table
   declares the one it writes.
-- **Item 6.** The DESCRIPTIONs of ``MINIMUM_RING_RADIUS`` and ``MAXIMUM_RING_RADIUS``
-  say what the markers -0.001 and 1e+97 go with. The values are left as they are.
+- **Item 6.** A ``MINIMUM_RING_RADIUS`` of -0.001 becomes 0 where the frame contains
+  the planet's center, which lies in the ring plane, so that the true minimum is 0:
+  pinned in ``COISS_xxxx_ring_center.csv``, which ``COISS_xxxx_ring_center.py`` writes.
+  The few -0.001 rows without the center in view are left as they are. The
+  DESCRIPTIONs of ``MINIMUM_RING_RADIUS`` and ``MAXIMUM_RING_RADIUS`` say what the
+  column holds, what -0.001 still goes with, and what 1e+97 goes with.
 - **Item 7.** Provisional and misspelled target names become the official ones.
   ``K07S4`` is Anthe, not the Aegaeon the issue gives: all 127 of its images point at
   Anthe.
@@ -57,7 +61,8 @@ Corrections:
 
 Not done here: item 10 (not an index problem), item 11 (the index's ``SUM4`` for
 ``N1855753770_1`` is right: the image is 256 by 256, although its label and VICAR header
-say ``FULL``), and the recomputing of the -0.001 ring radii (item 6).
+say ``FULL``), and the -0.001 ring radii of the frames without the planet's center in
+view (item 6).
 
 Every table is checked before it is written: the changes must lie only in the named
 columns and in the expected numbers of rows, no row may move, be added or removed, no
@@ -98,6 +103,11 @@ from metadata_tools.index_support.correct import (
 INPUTS = Path(__file__).with_name('COISS_xxxx_inputs.sha256')
 TABLE_POINTER = re.compile(r'^\^\w*TABLE\s*=\s*"?([^"\s]+)"?', re.MULTILINE)
 EARLY_CRUISE = Path(__file__).with_name('COISS_xxxx_early_cruise.csv')
+# Item 6: the -0.001 rows whose frame contains the planet's center, pinned by
+# COISS_xxxx_ring_center.py; its rows leave the reason to this script.
+RING_CENTER = Path(__file__).with_name('COISS_xxxx_ring_center.csv')
+REASON_RING_CENTER = ("253-6: the frame contains the planet's center, which lies in the "
+                      'ring plane, so the minimum ring radius is 0')
 CUMULATIVES = {'COISS_1xxx': 'COISS_1999', 'COISS_2xxx': 'COISS_2999'}
 VOLUME_KEY = ('FILE_NAME',)
 CUMULATIVE_KEY = ('VOLUME_ID', 'FILE_NAME')
@@ -201,11 +211,13 @@ RING_DESCRIPTIONS = {
         "front of the camera, so that the ring plane's horizon is in view and the "
         'footprint has no outer bound.'),
     'MINIMUM_RING_RADIUS': (
-        'Minimum ringplane radius in image. A value of -0.001 is not a radius: in '
-        "volumes COISS_1001 to COISS_2021 it goes with an image that contains the "
-        "planet's center, so that the footprint reaches radius 0, though a few rows give "
-        'it without the center in view, and a few with the center in view give a '
-        'radius. Later volumes give such an image an ordinary positive minimum.'),
+        'Minimum ringplane radius in image: the smallest radius at which a line of sight '
+        "meets the planet's equatorial plane in front of the camera, whether or not the "
+        "planet hides that point. An image that contains the planet's center, which lies "
+        'in that plane, gives 0 in volumes COISS_1001 to COISS_2021, though a few rows '
+        'there with the center in view give a radius; later volumes give such an image '
+        'a positive minimum. A value of -0.001 is not a radius: a few rows of COISS_1001 '
+        "to COISS_2021 give it without the planet's center in view."),
 }
 
 # The number of rows each column changes in, summed over the volumes of each
@@ -226,6 +238,8 @@ EXPECTED: dict[str, dict[str, int]] = {
         'INST_CMPRS_PARAM': 3394,
         'IMAGE_OBSERVATION_TYPE': 821,
         'MISSION_PHASE_NAME': 35878,
+        # item 6: the -0.001 rows whose frame contains Jupiter's or Saturn's center
+        'MINIMUM_RING_RADIUS': 22655,
     },
     'COISS_2xxx': {
         'SPACECRAFT_CLOCK_START_COUNT': 972,
@@ -236,6 +250,8 @@ EXPECTED: dict[str, dict[str, int]] = {
         'IMAGE_OBSERVATION_TYPE': 738,
         'MISSION_PHASE_NAME': 385945,
         'INST_CMPRS_RATIO': 128,
+        # item 6: the -0.001 rows whose frame contains Saturn's center
+        'MINIMUM_RING_RADIUS': 13957,
     },
 }
 
@@ -334,6 +350,13 @@ def correct(path: Path, volume: str, key_columns: tuple[str, ...],
                                                                 cumulative=cumulative)
                                     if c.key in keys])
 
+    # Item 6: the zero minimum ring radii, pinned without their reason
+    collection = volume[:7]
+    apply_value_corrections(table, [
+        replace(c, reason=REASON_RING_CENTER)
+        for c in read_corrections(RING_CENTER, cumulative=cumulative)
+        if (c.volume.startswith(collection) if cumulative else c.volume == volume)])
+
     # Question 5: W1338920255_1's times
     (time_volume, time_file, old, new) = WRONG_TIME
     key = (time_volume, time_file) if cumulative else (time_file,)
@@ -372,7 +395,7 @@ def correct(path: Path, volume: str, key_columns: tuple[str, ...],
     allowed = {'SPACECRAFT_CLOCK_START_COUNT', 'SPACECRAFT_CLOCK_STOP_COUNT',
                *ANGLE_COLUMNS, 'TARGET_NAME', 'INST_CMPRS_PARAM',
                'IMAGE_OBSERVATION_TYPE', 'MISSION_PHASE_NAME', 'INST_CMPRS_RATIO',
-               *TIME_COLUMNS}
+               'MINIMUM_RING_RADIUS', *TIME_COLUMNS}
     extra = sorted(set(changes.fields) - allowed)
     if len(extra) > 0:
         problems.append(f'unexpected columns changed: {extra}')
