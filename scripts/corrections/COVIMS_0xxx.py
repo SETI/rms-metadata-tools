@@ -126,6 +126,10 @@ def main() -> None:
     unknown = sorted(set(volumes) - set(found))
     if len(unknown) > 0:
         parser.error(f'not in the metadata directory: {unknown}')
+    if CUMULATIVE in volumes and set(volumes) != set(found):
+        # The cumulative is checked against every volume, so it needs them all.
+        parser.error(f'{CUMULATIVE} can be corrected only with every volume; '
+                     'omit --volumes')
 
     corrected: dict[str, tuple[FixedTable, FixedTable]] = {}
     totals: dict[str, Counter[str]] = {'index': Counter(), 'supplement': Counter()}
@@ -145,9 +149,9 @@ def main() -> None:
             for kind in totals:
                 totals[kind].update(changes[kind])
 
-    if args.volumes is None and reordered != OUT_OF_STEP:
+    if reordered != OUT_OF_STEP & set(volumes):
         raise ValueError(f'reordered {sorted(reordered)}; the issue lists '
-                         f'{sorted(OUT_OF_STEP)}')
+                         f'{sorted(OUT_OF_STEP & set(volumes))}')
 
     if args.check:
         print('--check: nothing written')
@@ -198,10 +202,13 @@ def correct(metadata: Path, volume: str) -> tuple[FixedTable, FixedTable,
     corrections = []
     for (clock_volume, path, name, old, new) in CLOCKS:
         key = (clock_volume, path, name) if cumulative else (path, name)
-        if key in keys:
-            corrections.append(ValueCorrection(key=key, column='SPACECRAFT_CLOCK_START_COUNT',
-                                               old=old, new=new, reason=REASON_CLOCK,
-                                               volume=clock_volume))
+        if key not in keys:
+            if volume in (clock_volume, CUMULATIVE):
+                raise ValueError(f'{volume}: no row for {path} {name}')
+            continue
+        corrections.append(ValueCorrection(key=key, column='SPACECRAFT_CLOCK_START_COUNT',
+                                           old=old, new=new, reason=REASON_CLOCK,
+                                           volume=clock_volume))
     apply_value_corrections(index, corrections)
 
     # The phases
