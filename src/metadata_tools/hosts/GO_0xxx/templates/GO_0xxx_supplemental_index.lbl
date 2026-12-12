@@ -132,9 +132,11 @@ for an instrument."
   OBJECT                        = COLUMN
     NAME                        = "ON_CHIP_MOSAIC_FLAG"
     FORMAT                      = "A3"
-    NOT_APPLICABLE_CONSTANT     = "N"
+    UNKNOWN_CONSTANT            = "UNK"
     DESCRIPTION                 = "A flag indicating whether on-chip
-mosaicking was performed, 'YES' or 'NO'."
+mosaicking was performed, 'Y' or 'N'. The labels of most images before the
+Jupiter tour do not give it; these rows give the unknown constant 'UNK', except
+for the Shoemaker-Levy 9 images, which are all on-chip mosaics and give 'Y'."
   END_OBJECT                    = COLUMN
 
   #===========================================================================
@@ -171,10 +173,11 @@ efficiency."
   #===========================================================================
   OBJECT                        = COLUMN
     NAME                        = PRODUCT_VERSION_ID
-    FORMAT                      = "I1"
-    NOT_APPLICABLE_CONSTANT     = 0
+    FORMAT                      = "I2"
+    UNKNOWN_CONSTANT            = -1
     DESCRIPTION                 = "The version number of the individual
-product within this data set."
+product within this data set; 0 is a real version number. Where the label does
+not give it, the unknown constant -1."
   END_OBJECT                    = COLUMN
 
   #===========================================================================
@@ -225,9 +228,10 @@ horizontally adjacent pixels have a different j, where - 255 <= j <= 255."
     UNKNOWN_CONSTANT            = "UNK"
     DESCRIPTION                 = "The start time of the image exposure as
 derived from the IMAGE_TIME (midtime) and exposure duration in the label. If the
-label gives no IMAGE_TIME, the time is derived from SPACECRAFT_CLOCK_START_COUNT
-instead and is accurate to a few seconds. The format is
-YYYY-MM-DDThh:mm:ss.ffffff."
+label gives no IMAGE_TIME, the time is computed instead from
+SPACECRAFT_CLOCK_START_COUNT with the Galileo clock kernel, and is accurate to a
+few seconds; these are the rows whose IMAGE_TIME in the index is UNK. The format
+is YYYY-MM-DDThh:mm:ss.ffffff."
   END_OBJECT                    = COLUMN
 
   #===========================================================================
@@ -237,9 +241,10 @@ YYYY-MM-DDThh:mm:ss.ffffff."
     UNKNOWN_CONSTANT            = "UNK"
     DESCRIPTION                 = "The stop time of the image exposure as
 derived from the IMAGE_TIME (midtime) and exposure duration in the label. If the
-label gives no IMAGE_TIME, the time is derived from SPACECRAFT_CLOCK_START_COUNT
-instead and is accurate to a few seconds. The format is
-YYYY-MM-DDThh:mm:ss.ffffff."
+label gives no IMAGE_TIME, the time is computed instead from
+SPACECRAFT_CLOCK_START_COUNT with the Galileo clock kernel, and is accurate to a
+few seconds; these are the rows whose IMAGE_TIME in the index is UNK. The format
+is YYYY-MM-DDThh:mm:ss.ffffff."
   END_OBJECT                    = COLUMN
 
   #===========================================================================
@@ -247,7 +252,9 @@ YYYY-MM-DDThh:mm:ss.ffffff."
     NAME                        = "SPACECRAFT_CLOCK_START_COUNT"
     FORMAT                      = "A15"
     DESCRIPTION                 = "The spacecraft clock at the time of shutter
-open. The format is RIM:MOD91:MOD10:MOD8."
+open. The format is RIM:MOD91:MOD10:MOD8, the form SPICE uses; the index gives
+the same count in the label's form, RIM.MOD91 (for example 00030612.00 there
+and 00030612:00:0:0 here)."
   END_OBJECT                    = COLUMN
 
   #===========================================================================
