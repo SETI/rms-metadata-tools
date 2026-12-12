@@ -63,6 +63,9 @@ KINDS = ('index', 'supplemental_index')
 
 # Item 1
 OUT_OF_STEP = {'NHJULO_1001', 'NHxxLO_1999'}
+# Every table these corrections were written for: a default run must find exactly these.
+VOLUMES = ({f'NH{m}LO_{s}' for m in ('JU', 'K2', 'KC', 'KE', 'LA', 'PC', 'PE')
+            for s in CUMULATIVES.values()} | set(CUMULATIVES))
 
 # Item 2: the names the index cut short or guessed, and the label's.
 TARGETS = {
@@ -111,10 +114,19 @@ def main() -> None:
         parser.error('the output directory must not be in the metadata directory')
 
     found = sorted(p.name for p in args.metadata.glob('NH*LO_[12]*'))
+    if args.volumes is None and set(found) != VOLUMES:
+        parser.error(f'the metadata directory lacks {sorted(VOLUMES - set(found))}, '
+                     f'and has these unknown ones: {sorted(set(found) - VOLUMES)}')
     volumes = args.volumes or found
     unknown = sorted(set(volumes) - set(found))
     if len(unknown) > 0:
         parser.error(f'not in the metadata directory: {unknown}')
+    for cumulative, series in CUMULATIVES.items():
+        # A cumulative is checked against every volume of its series, so it needs them.
+        needed = {v for v in found if v.endswith(series)}
+        if cumulative in volumes and not needed <= set(volumes):
+            parser.error(f'{cumulative} can be corrected only with every volume of its '
+                         f'series: {sorted(needed - set(volumes))}')
 
     corrected: dict[str, dict[str, FixedTable]] = {}
     totals = {c: {k: Counter[str]() for k in KINDS} for c in CUMULATIVES}
@@ -135,9 +147,9 @@ def main() -> None:
                     for kind in KINDS:
                         totals[cumulative][kind].update(changes[kind])
 
-    if args.volumes is None and reordered != OUT_OF_STEP:
+    if reordered != OUT_OF_STEP & set(volumes):
         raise ValueError(f'reordered {sorted(reordered)}; the issue names '
-                         f'{sorted(OUT_OF_STEP)}')
+                         f'{sorted(OUT_OF_STEP & set(volumes))}')
 
     if args.check:
         print('--check: nothing written')
