@@ -34,9 +34,10 @@ def test_couvis_corrections_check(tmp_path: Path) -> None:
                             capture_output=True, text=True, env=env, check=False)
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        'COUVIS_0001: supplement reordered',
-        'COUVIS_0006: no changes',
-        'COUVIS_0043: supplement reordered, index SPACECRAFT_CLOCK_START_COUNT 6',
+        'COUVIS_0001: index label, supplement reordered',
+        'COUVIS_0006: index label',
+        'COUVIS_0043: index label, supplement reordered, '
+        'index SPACECRAFT_CLOCK_START_COUNT 6',
         '--check: nothing written',
     ]
     assert list(tmp_path.iterdir()) == []

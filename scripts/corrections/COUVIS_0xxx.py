@@ -92,10 +92,16 @@ def main() -> None:
         parser.error('the output directory must not be in the metadata directory')
 
     found = sorted(p.name for p in args.metadata.glob('COUVIS_[0-9][0-9][0-9][0-9]'))
+    if len(found) == 0:
+        parser.error(f'no COUVIS_nnnn volume directories in {args.metadata}')
     volumes = args.volumes or found
     unknown = sorted(set(volumes) - set(found))
     if len(unknown) > 0:
         parser.error(f'not in the metadata directory: {unknown}')
+    if CUMULATIVE in volumes and set(volumes) != set(found):
+        # The cumulative is checked against every volume, so it needs them all.
+        parser.error(f'{CUMULATIVE} can be corrected only with every volume; '
+                     'omit --volumes')
 
     corrected: dict[str, tuple[FixedTable, FixedTable]] = {}
     totals: dict[str, Counter[str]] = {'index': Counter(), 'supplement': Counter()}
@@ -106,7 +112,9 @@ def main() -> None:
         corrected[volume] = (index, supplement)
         if moved:
             reordered.add(volume)
-        _report(volume, changes, moved)
+        original = FixedTable.read(args.metadata / volume / f'{volume}_index.lbl',
+                                   key_columns=INDEX_KEY)
+        _report(volume, changes, moved, relabeled=index.label != original.label)
         if volume == CUMULATIVE:
             check_cumulative(args.metadata, corrected)
             if args.volumes is None:
@@ -115,7 +123,7 @@ def main() -> None:
             for kind in totals:
                 totals[kind].update(changes[kind])
 
-    if args.volumes is None and reordered != set(found) - IN_STEP:
+    if reordered != set(volumes) - IN_STEP:
         raise ValueError(f'reordered {sorted(reordered)}; the issue lists every volume '
                          f'but {sorted(IN_STEP)}')
 
@@ -279,12 +287,16 @@ def _check_counts(changes: dict[str, Counter[str]],
 
 
 #===============================================================================
-def _report(volume: str, changes: dict[str, Counter[str]], moved: bool) -> None:
-    """Print the number of rows changed in each column of one volume's tables."""
+def _report(volume: str, changes: dict[str, Counter[str]], moved: bool, *,
+            relabeled: bool) -> None:
+    """Print what changed in one volume's tables: the index label, the supplement's
+    row order, and the number of rows changed in each column."""
     parts = [f'{kind} {column} {n}' for kind in ('index', 'supplement')
              for column, n in sorted(changes[kind].items())]
     if moved:
         parts.insert(0, 'supplement reordered')
+    if relabeled:
+        parts.insert(0, 'index label')
     print(f'{volume}: ' + (', '.join(parts) or 'no changes'))
 
 
