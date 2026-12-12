@@ -5,7 +5,7 @@
 
 This runs the volumes that exercise the special cases: VGISS_5107 (the plaque images'
 exposures), VGISS_6101 (the times of item 2), VGISS_6212 (C4388816's lost time) and
-VGISS_8210 (UNKNOWN). It skips if the metadata tree lacks the Voyager ISS collections.
+VGISS_8210 (UNKNOWN). It skips if the metadata tree lacks any of them.
 """
 import os
 import subprocess
@@ -25,14 +25,14 @@ SCRIPT = Path(__file__).parents[3] / 'scripts' / 'corrections' / 'VGISS_xxxx.py'
 def test_vgiss_corrections_check(tmp_path: Path) -> None:
     """The corrections apply and pass the script's gates, in the expected numbers."""
     tree = Path(support.metadata_tree())
-    if not (tree / 'VGISS_6xxx').is_dir():
-        pytest.skip(f'{tree} lacks the Voyager ISS collections')
+    volumes = ['VGISS_5107', 'VGISS_6101', 'VGISS_6212', 'VGISS_8210']
+    missing = [v for v in volumes if not (tree / f'{v[:7]}xxx' / v).is_dir()]
+    if len(missing) > 0:
+        pytest.skip(f'{tree} lacks {missing}')
     src = str(Path(__file__).parents[3] / 'src')
     env = {**os.environ, 'PYTHONPATH': src + os.pathsep + os.environ.get('PYTHONPATH', '')}
     result = subprocess.run([sys.executable, str(SCRIPT), str(tree), str(tmp_path),
-                             '--volumes', 'VGISS_5107', 'VGISS_6101', 'VGISS_6212',
-                             'VGISS_8210',
-                             '--check'],
+                             '--volumes', *volumes, '--check'],
                             capture_output=True, text=True, env=env, check=False)
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [

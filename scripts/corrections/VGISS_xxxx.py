@@ -204,15 +204,20 @@ def correct(path: Path, volume: str, kind: str) -> tuple[FixedTable, Counter[str
               for column, note in DESCRIPTION_NOTES[kind].items()]
     table.edit_label(edits)
 
-    keys = set(table.keys())
+    # The corrections pinned for this volume, or for the cumulative's collection; a row
+    # missing from the table is refused.
+    def ours(correction_volume: str) -> bool:
+        return (correction_volume.startswith(volume[:7]) if cumulative
+                else correction_volume == volume)
+
     values = INDEX_VALUES if kind == 'raw_image_index' else SUPPLEMENT_VALUES
     apply_value_corrections(table, [c for c in read_corrections(values,
                                                                 cumulative=cumulative)
-                                    if c.key in keys])
+                                    if ours(c.volume)])
     if kind == 'raw_image_index':
         (time_volume, name, old, new) = LOST_TIME
         key = (time_volume, name) if cumulative else (name,)
-        if key in keys:
+        if ours(time_volume):
             apply_value_corrections(table, [ValueCorrection(
                 key=key, column='IMAGE_TIME', old=old, new=new, volume=time_volume,
                 reason="the label's IMAGE_TIME, lost from the index")])
