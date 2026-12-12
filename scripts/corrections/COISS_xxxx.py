@@ -96,6 +96,7 @@ from metadata_tools.index_support.correct import (
 )
 
 INPUTS = Path(__file__).with_name('COISS_xxxx_inputs.sha256')
+TABLE_POINTER = re.compile(r'^\^\w*TABLE\s*=\s*"?([^"\s]+)"?', re.MULTILINE)
 EARLY_CRUISE = Path(__file__).with_name('COISS_xxxx_early_cruise.csv')
 CUMULATIVES = {'COISS_1xxx': 'COISS_1999', 'COISS_2xxx': 'COISS_2999'}
 VOLUME_KEY = ('FILE_NAME',)
@@ -551,10 +552,18 @@ def _check_input(path: Path, pinned: dict[str, str]) -> None:
     The permutation of item 12 cannot be recognized once applied, so a table that was
     corrected before, or changed since the checksums were taken, must not be corrected.
 
+    The table checked is the one the label points to, which must be the table pinned
+    for this label.
+
     Raises:
-        ValueError: If the table's checksum is not the pinned one.
+        ValueError: If the label points elsewhere, or the table's checksum is not the
+            pinned one.
     """
-    table = path.with_suffix('.tab')
+    match = TABLE_POINTER.search(path.read_text(encoding='latin-1'))
+    expected = path.with_suffix('.tab').name
+    if match is None or match.group(1) != expected:
+        raise ValueError(f'{path} does not point to {expected}; refusing to correct it')
+    table = path.with_name(expected)
     digest = hashlib.sha256(table.read_bytes()).hexdigest()
     if pinned.get(table.name) != digest:
         raise ValueError(f'{table} is not the table these corrections were written '
