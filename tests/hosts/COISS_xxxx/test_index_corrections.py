@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import tests.archive_support as support
+from metadata_tools.index_support.correct import FixedTable
 
 pytestmark = pytest.mark.requires_archive
 
@@ -50,6 +51,31 @@ def test_coiss_corrections_check(tmp_path: Path) -> None:
         '--check: nothing written',
     ]
     assert list(tmp_path.iterdir()) == []
+
+
+#===============================================================================
+def test_coiss_corrections_ring_radii(tmp_path: Path) -> None:
+    """Item 6: the -0.001 minimum ring radii, as written, of each kind."""
+    src = str(Path(__file__).parents[3] / 'src')
+    env = {**os.environ, 'PYTHONPATH': src + os.pathsep + os.environ.get('PYTHONPATH', '')}
+    result = subprocess.run([sys.executable, str(SCRIPT), support.metadata_tree(),
+                             str(tmp_path), '--volumes', 'COISS_2014'],
+                            capture_output=True, text=True, env=env, check=False)
+    assert result.returncode == 0, result.stderr
+    table = FixedTable.read(tmp_path / 'COISS_2xxx' / 'COISS_2014' / 'COISS_2014_index.lbl',
+                            key_columns=('FILE_NAME',))
+    rows = table.key_map()
+    radii = {name: table.field(rows[(name,)], 'MINIMUM_RING_RADIUS')[0]
+             for name in ('W1498968386_1.IMG', 'W1499219301_4.IMG', 'W1500341465_1.IMG',
+                          'W1498874330_1.IMG')}
+    assert radii == {
+        'W1498968386_1.IMG': '0',          # the center in the frame
+        'W1499219301_4.IMG': '0',          # no pointing; the index's PLANET_CENTER in it
+        'W1500341465_1.IMG': '2601.3712',  # the center just outside: the edge's minimum
+        'W1498874330_1.IMG': '40253.599',  # never -0.001: unchanged
+    }
+    assert all(table.field(i, 'MINIMUM_RING_RADIUS')[0] != '-0.001'
+               for i in range(len(table.rows)))
 
 
 #===============================================================================
