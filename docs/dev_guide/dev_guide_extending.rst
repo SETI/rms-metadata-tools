@@ -147,8 +147,10 @@ needs no ``SC``:
 .. code-block:: python
 
    MISSION_TABLE = [
-     ('VG1 JUP ', ('1979-01-06', '1979-04-13'), EXCEPTIONS, 'JUPITER', [], [], []),
-     ('VG2 JUP ', ('1979-04-24', '1979-08-05'), EXCEPTIONS, 'JUPITER', [], [], [])]
+     ('JUPITER ', ('1978-12-01', '1979-08-01'), EXCEPTIONS, 'JUPITER', [],
+      JUPITER_MOONS, []),
+     ('SATURN  ', ('1980-08-01', '1981-10-01'), EXCEPTIONS, 'SATURN', [],
+      SATURN_MOONS, [])]
 
 The border to allow around a field of view is not set in ``geometry_config.py``
 but in ``host_config.py``, since the labels state it too. It reflects the uncertainty

@@ -33,7 +33,8 @@ The Galileo Solid-State Imaging (SSI) host.
    * - Cumulative directory
      - ``GO_0xxx/GO_0999`` (excluded from the per-volume stages)
    * - ``oops`` host package
-     - ``rms-host-galileo``: ``host_galileo.oops`` (class ``GalileoSSI``)
+     - ``rms-host-galileo``: :mod:`host_galileo.oops` (class
+       :class:`~host_galileo.oops.GalileoSSI`)
 
 The host's mission table maps spacecraft-clock ranges to the primary body and
 the bodies of interest for the Venus, Earth, SL9, and Jupiter phases of the
@@ -66,7 +67,8 @@ share its tables.
      - ``COISS_1xxx/COISS_1999`` and ``COISS_2xxx/COISS_2999`` (excluded from
        the per-volume stages)
    * - ``oops`` host package
-     - ``rms-host-cassini``: ``host_cassini.oops`` (class ``CassiniISS``)
+     - ``rms-host-cassini``: :mod:`host_cassini.oops` (class
+       :class:`~host_cassini.oops.CassiniISS`)
 
 The host's mission table covers the Earth flyby, the Jupiter flyby, and the
 Saturn approach and tour. The index on each Cassini ISS volume already holds
@@ -109,7 +111,8 @@ volume ID ``VGISS_<P><S><NN>``, the digit ``S`` names the spacecraft (``1`` or
      - ``VGISS_5999``, ``VGISS_6999``, ``VGISS_7999``, and ``VGISS_8999`` under
        their collections (excluded from the per-volume stages)
    * - ``oops`` host package
-     - ``rms-host-voyager``: ``host_voyager.oops`` (class ``VoyagerISS``)
+     - ``rms-host-voyager``: :mod:`host_voyager.oops` (class
+       :class:`~host_voyager.oops.VoyagerISS`)
 
 Each collection holds the images of both spacecraft, whose clocks cannot be
 compared, so the host's mission table is keyed by time: one row for each

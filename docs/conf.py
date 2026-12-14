@@ -184,6 +184,8 @@ nitpick_ignore_regex = [
     (r'py:.*', r'PdsLogger'),
     # SPICE / geometry stack (oops, polymath, julian, cspyce, fortranformat).
     (r'py:.*', r'oops(\..*)?'),
+    # The mission host packages (rms-host-*) publish no Sphinx inventory.
+    (r'py:.*', r'host_(cassini|galileo|voyager)(\..*)?'),
     (r'py:.*', r'polymath(\..*)?'),
     (r'py:.*', r'julian(\..*)?'),
     (r'py:.*', r'cspyce(\..*)?'),

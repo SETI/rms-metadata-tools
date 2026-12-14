@@ -15,7 +15,12 @@
 # preemption, which retry_on_exit re-queues, so dispatch on spot:
 #
 #   metadata-geometry-cloud VGISS_xxxx <paths...> --use-spot \
-#       --config gcp_geometry_prod_config.yml --task-file ./tasks.json
+#       --config gcp_geometry_prod_config.yml --task-file ./tasks.json \
+#       --debug-branch main
+#
+# --debug-branch makes the instances clone the branch instead of installing
+# rms-metadata-tools from PyPI, whose only release, 0.0.1, predates this host
+# and rms-host-voyager. Drop it once a release includes the Voyager host.
 #
 # Keep the dispatching machine awake for the whole run: while it sleeps, the
 # orchestrator neither terminates idle instances nor tracks running ones.
@@ -29,8 +34,10 @@
 # images in 22 volumes (VGISS_5101-5104, 5119, 5120, 5201-5205, 6101,
 # 6115-6121, 6201, 6212, 7207) need the spacecraft positions in NAIF's merged
 # cruise SPKs, voyager_{1,2}.ST+199x_*.merged.bsp. Both are in
-# SPICE/Voyager/SPK on the OOPS resources disk, and rms-host-voyager furnishes
-# them.
+# SPICE/Voyager/SPK on the OOPS resources disk. rms-host-voyager furnishes
+# them through the kernel sets VG1-SPK-CRUISE and VG2-SPK-CRUISE of the SPICE
+# database, so the database the run reads must list both sets; initialization
+# fails if either is missing, even when the files are present.
 #
 # The default (unsuffixed) gcp_geometry_config.yml remains the small test setup.
 provider: gcp
