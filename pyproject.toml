@@ -103,7 +103,7 @@ dev = [
   "pytest-cov>=7.1.0",
   "pytest-randomly>=5.1.0",
   "pytest-xdist>=3.8.0",
-  "ruff>=0.17.6",
+  "ruff>=0.17.7",
   "types-PyYAML",
   "bandit[toml]>=1.9.4",
   "pip-audit>=2.10.1",
