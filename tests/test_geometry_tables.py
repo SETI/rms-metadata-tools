@@ -4,7 +4,7 @@
 """Tests for the geometry table classes, Record.add, and Suite helpers."""
 import re
 import types
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any, cast
 
 import numpy as np
@@ -251,9 +251,8 @@ def test_suite_add_tables_names_summary_files(tmp_path: Any) -> None:
 
 
 def test_suite_make_record_builds_one_record(monkeypatch: pytest.MonkeyPatch) -> None:
-    """make_record builds a single Record from the indexed observation."""
+    """make_record builds a single Record from the observation it is given."""
     suite = Suite.__new__(Suite)
-    suite.observations = ['obs0']
     suite.volume_id = 'GO_0001'
     suite.meshgrids = {}
     suite.sampling = 8
@@ -263,7 +262,7 @@ def test_suite_make_record_builds_one_record(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(
         suite_mod, 'Record',
         lambda *args: created.append(args) or 'RECORD')  # type: ignore[func-returns-value]
-    record = suite.make_record(0)
+    record = suite.make_record('obs0')
     assert record == 'RECORD'  # type: ignore[comparison-overlap]
     assert created == [('obs0', 'GO_0001', {}, 8, 16, 32)]
 
@@ -324,14 +323,15 @@ def test_suite_create_processes_observations(
         monkeypatch: pytest.MonkeyPatch) -> None:
     """create() makes, adds, and writes records for a matching observation."""
     suite = Suite.__new__(Suite)
-    suite.observations = [types.SimpleNamespace(basename='C0123.IMG',
-                                                filepath='data/C0123.IMG')]
+    suite.observations = iter([types.SimpleNamespace(basename='C0123.IMG',
+                                                     filepath='data/C0123.IMG')])
     suite.glob = 'C0*'
     suite.first = None
+    suite.nrows = None
     suite.volume_id = 'GO_0001'
     added: list[Any] = []
     written: list[Any] = []
-    monkeypatch.setattr(Suite, 'make_record', lambda self, i: 'rec')
+    monkeypatch.setattr(Suite, 'make_record', lambda self, observation: 'rec')
     monkeypatch.setattr(Suite, 'add', lambda self, record: added.append(record))
     monkeypatch.setattr(Suite, 'write',
                         lambda self, labels_only=False: written.append(labels_only))
@@ -349,17 +349,18 @@ def test_suite_create_matches_a_data_file_to_the_label_glob(
         monkeypatch: pytest.MonkeyPatch) -> None:
     """An index that names data files is matched against a glob of labels."""
     suite = Suite.__new__(Suite)
-    suite.observations = [
+    suite.observations = iter([
         types.SimpleNamespace(basename='N1454725799_1.IMG',
                               filepath='data/1454725799_1455008789/N1454725799_1.IMG'),
         types.SimpleNamespace(basename='X1454725799_1.IMG',
-                              filepath='data/1454725799_1455008789/X1454725799_1.IMG')]
+                              filepath='data/1454725799_1455008789/X1454725799_1.IMG')])
     suite.glob = '[NW]*.LBL'
     suite.first = None
+    suite.nrows = None
     suite.volume_id = 'COISS_2001'
     added: list[Any] = []
     warnings: list[str] = []
-    monkeypatch.setattr(Suite, 'make_record', lambda self, i: i)
+    monkeypatch.setattr(Suite, 'make_record', lambda self, observation: observation.basename)
     monkeypatch.setattr(Suite, 'add', lambda self, record: added.append(record))
     monkeypatch.setattr(Suite, 'write', lambda self, labels_only=False: None)
     monkeypatch.setattr(config, 'cleanup', lambda: None, raising=False)
@@ -369,7 +370,7 @@ def test_suite_create_matches_a_data_file_to_the_label_glob(
                             warning=lambda msg, *a: warnings.append(msg % a),
                             close=lambda: None))
     suite.create()
-    assert added == [0]
+    assert added == ['N1454725799_1.IMG']
     assert warnings == ['Skipping X1454725799_1.IMG; glob mismatch.']
 
 
@@ -377,14 +378,15 @@ def test_suite_create_skips_glob_mismatch(
         monkeypatch: pytest.MonkeyPatch) -> None:
     """Observations not matching the glob are skipped entirely."""
     suite = Suite.__new__(Suite)
-    suite.observations = [types.SimpleNamespace(basename='OTHER.IMG',
-                                                filepath='data/OTHER.IMG')]
+    suite.observations = iter([types.SimpleNamespace(basename='OTHER.IMG',
+                                                     filepath='data/OTHER.IMG')])
     suite.glob = 'C0*'
     suite.first = None
+    suite.nrows = None
     suite.volume_id = 'GO_0001'
     added: list[Any] = []
     warnings: list[str] = []
-    monkeypatch.setattr(Suite, 'make_record', lambda self, i: 'rec')
+    monkeypatch.setattr(Suite, 'make_record', lambda self, observation: 'rec')
     monkeypatch.setattr(Suite, 'add', lambda self, record: added.append(record))
     monkeypatch.setattr(Suite, 'write', lambda self, labels_only=False: None)
     monkeypatch.setattr(config, 'cleanup', lambda: None, raising=False)
@@ -402,14 +404,15 @@ def test_suite_create_skips_glob_mismatch(
 def test_suite_create_skips_pattern_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
     """Observations outside the --pattern selection are skipped with a warning."""
     suite = Suite.__new__(Suite)
-    suite.observations = [types.SimpleNamespace(basename='C0123.IMG',
-                                                filepath='data/C0123.IMG')]
+    suite.observations = iter([types.SimpleNamespace(basename='C0123.IMG',
+                                                     filepath='data/C0123.IMG')])
     suite.glob = 'C0*'
     suite.first = None
+    suite.nrows = None
     suite.volume_id = 'GO_0001'
     added: list[Any] = []
     warnings: list[str] = []
-    monkeypatch.setattr(Suite, 'make_record', lambda self, i: 'rec')
+    monkeypatch.setattr(Suite, 'make_record', lambda self, observation: 'rec')
     monkeypatch.setattr(Suite, 'add', lambda self, record: added.append(record))
     monkeypatch.setattr(Suite, 'write', lambda self, labels_only=False: None)
     monkeypatch.setattr(config, 'cleanup', lambda: None, raising=False)
@@ -426,14 +429,15 @@ def test_suite_create_skips_pattern_mismatch(monkeypatch: pytest.MonkeyPatch) ->
 def test_suite_create_stops_at_first(monkeypatch: pytest.MonkeyPatch) -> None:
     """With first=N, create() stops after N records and examines no further files."""
     suite = Suite.__new__(Suite)
-    suite.observations = [types.SimpleNamespace(basename=name, filepath='data/' + name)
-                          for name in ('C01.IMG', 'C02.IMG', 'OTHER.IMG')]
+    suite.observations = iter([types.SimpleNamespace(basename=name, filepath='data/' + name)
+                               for name in ('C01.IMG', 'C02.IMG', 'OTHER.IMG')])
     suite.glob = 'C0*'
     suite.first = 1
+    suite.nrows = None
     suite.volume_id = 'GO_0001'
     added: list[Any] = []
     warnings: list[Any] = []
-    monkeypatch.setattr(Suite, 'make_record', lambda self, i: i)
+    monkeypatch.setattr(Suite, 'make_record', lambda self, observation: observation.basename)
     monkeypatch.setattr(Suite, 'add', lambda self, record: added.append(record))
     monkeypatch.setattr(Suite, 'write', lambda self, labels_only=False: None)
     monkeypatch.setattr(config, 'cleanup', lambda: None, raising=False)
@@ -443,6 +447,57 @@ def test_suite_create_stops_at_first(monkeypatch: pytest.MonkeyPatch) -> None:
                             warning=lambda *a, **k: warnings.append(a),
                             close=lambda: None))
     suite.create()
-    assert added == [0]
+    assert added == ['C01.IMG']
     # The loop ended before reaching OTHER.IMG, so no glob-mismatch warning.
     assert warnings == []
+
+
+def test_suite_create_reads_the_rows_as_it_goes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """create() consumes a one-pass iterator, reading no row past the last it needs."""
+    read: list[str] = []
+
+    def rows() -> Iterator[Any]:
+        for name in ('C01.IMG', 'C02.IMG', 'C03.IMG'):
+            read.append(name)
+            yield types.SimpleNamespace(basename=name, filepath='data/' + name)
+
+    suite = Suite.__new__(Suite)
+    suite.observations = rows()
+    suite.glob = 'C0*'
+    suite.first = 2
+    suite.nrows = 3
+    suite.volume_id = 'GO_0001'
+    added: list[Any] = []
+    progress: list[str] = []
+    monkeypatch.setattr(Suite, 'make_record', lambda self, observation: observation.basename)
+    monkeypatch.setattr(Suite, 'add', lambda self, record: added.append(record))
+    monkeypatch.setattr(Suite, 'write', lambda self, labels_only=False: None)
+    monkeypatch.setattr(config, 'cleanup', lambda: None, raising=False)
+    monkeypatch.setattr(com, 'get_logger',
+                        lambda: types.SimpleNamespace(
+                            info=lambda msg, *a: progress.append(msg % a),
+                            warning=lambda *a, **k: None, close=lambda: None))
+    suite.create()
+    assert added == ['C01.IMG', 'C02.IMG']
+    # The third row is read only to find that the first two were enough
+    assert read == ['C01.IMG', 'C02.IMG', 'C03.IMG']
+    assert progress == ['GO_0001  C01.IMG    1/   3', 'GO_0001  C02.IMG    2/   3']
+
+
+def test_index_row_count_reads_rows_from_the_label(tmp_path: Any) -> None:
+    """The row count comes from the ROWS of the label beside the index."""
+    (tmp_path / 'GO_0001_index.lbl').write_text(
+        'PDS_VERSION_ID = PDS3\r\n'
+        'OBJECT = INDEX_TABLE\r\n'
+        '  ROWS = 481\r\n'
+        'END_OBJECT = INDEX_TABLE\r\n'
+        'END\r\n')
+    assert suite_mod._index_row_count(FCPath(tmp_path / 'GO_0001_index.tab')) == 481
+    assert suite_mod._index_row_count(FCPath(tmp_path / 'GO_0001_index.lbl')) == 481
+
+
+def test_index_row_count_is_none_without_rows(tmp_path: Any) -> None:
+    """A missing label, or one that gives no ROWS, leaves the total out."""
+    assert suite_mod._index_row_count(FCPath(tmp_path / 'missing_index.lbl')) is None
+    (tmp_path / 'GO_0001_index.lbl').write_text('PDS_VERSION_ID = PDS3\r\nEND\r\n')
+    assert suite_mod._index_row_count(FCPath(tmp_path / 'GO_0001_index.lbl')) is None

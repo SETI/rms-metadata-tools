@@ -84,9 +84,9 @@ def geometry_config(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
             pass
 
         @staticmethod
-        def from_index(filename: Any, *, supplement: Any = None) -> list[Any]:
+        def from_index(filename: Any, *, supplement: Any = None) -> Iterator[Any]:
             FakeISS.calls.append((filename, supplement))
-            return ['observation']
+            return iter(['observation'])
 
     FakeISS.calls = []
     monkeypatch.setitem(sys.modules, 'host_voyager', types.ModuleType('host_voyager'))
@@ -187,7 +187,7 @@ def test_from_index_passes_the_supplemental_index(geometry_config: Any) -> None:
     """Observations come from the raw-image index with its supplemental index."""
     result = geometry_config.from_index('VGISS_5101_raw_image_index.lbl',
                                         'VGISS_5101_supplemental_index.lbl')
-    assert result == ['observation']
+    assert list(result) == ['observation']
     assert geometry_config.VoyagerISS.calls == [
         ('VGISS_5101_raw_image_index.lbl', 'VGISS_5101_supplemental_index.lbl')]
 

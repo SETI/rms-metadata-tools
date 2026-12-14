@@ -109,8 +109,7 @@ volume ID ``VGISS_<P><S><NN>``, the digit ``S`` names the spacecraft (``1`` or
      - ``VGISS_5999``, ``VGISS_6999``, ``VGISS_7999``, and ``VGISS_8999`` under
        their collections (excluded from the per-volume stages)
    * - ``oops`` host package
-     - ``rms-host-voyager``: ``host_voyager.oops`` (class ``VoyagerISS``); not
-       yet published
+     - ``rms-host-voyager``: ``host_voyager.oops`` (class ``VoyagerISS``)
 
 Each collection holds the images of both spacecraft, whose clocks cannot be
 compared, so the host's mission table is keyed by time: one row for each

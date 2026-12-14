@@ -23,17 +23,14 @@
 # The Voyager host has no index stage, so nothing else creates the volume
 # directories of the output tree: each volume to process needs one there
 # before dispatch, holding the volume's supplemental index (both the .lbl and
-# the .tab), which the geometry stage reads from the output tree. The startup script installs
-# rms-host-voyager from GitHub only on the --debug-branch path, so pass
-# --debug-branch until the package is published.
+# the .tab), which the geometry stage reads from the output tree.
 #
 # The encounter SP kernels cover only each encounter's core weeks, so 13,232
 # images in 22 volumes (VGISS_5101-5104, 5119, 5120, 5201-5205, 6101,
 # 6115-6121, 6201, 6212, 7207) need the spacecraft positions in NAIF's merged
 # cruise SPKs, voyager_{1,2}.ST+199x_*.merged.bsp. Both are in
-# SPICE/Voyager/SPK on the OOPS resources disk; rms-host-voyager furnishes
-# them from its cruise-SPK change (branch jns_261106_cruise_spks) on. With an
-# older rms-host-voyager, those volumes stop at their first such image.
+# SPICE/Voyager/SPK on the OOPS resources disk, and rms-host-voyager furnishes
+# them.
 #
 # The default (unsuffixed) gcp_geometry_config.yml remains the small test setup.
 provider: gcp

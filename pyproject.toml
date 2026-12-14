@@ -10,13 +10,12 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "numpy>=2.3.0",
-  # rms-oops 0.5 (SETI/rms-oops#263) breaks the released hosts; lift once we adopt
-  # the rebuilt ones.
-  "rms-oops>=0.4.0,<0.5",
-  "rms-host-galileo>=0.1.0",
-  "rms-host-cassini>=0.1.1",
-  # rms-host-voyager (the VGISS_xxxx host) is not published yet; add it here once
-  # it is.
+  # oops 0.5 changed the host contract (SETI/rms-oops#263); these host releases are
+  # the first built on it, and need the SPICE database that ships with it.
+  "rms-oops>=0.5.0",
+  "rms-host-cassini>=0.2.0",
+  "rms-host-galileo>=0.2.0",
+  "rms-host-voyager>=0.1.0",
   "rms-polymath>=2.0.0",
   "rms-filecache>=3.1.0",
   "rms-pdslogger>=3.0.0",
@@ -206,11 +205,6 @@ module = [
     "cloud_tasks.*",
     "spicedb.*",
 ]
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-# Not published yet; remove this override once rms-host-voyager is installed.
-module = ["host_voyager", "host_voyager.*"]
 ignore_missing_imports = true
 
 
