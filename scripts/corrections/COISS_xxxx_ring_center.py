@@ -2,7 +2,7 @@
 ################################################################################
 # scripts/corrections/COISS_xxxx_ring_center.py - Pin the zero minimum ring radii.
 ################################################################################
-"""Pin a minimum ring radius of 0 for the Cassini ISS images that contain the planet's center.
+"""Pin the minimum ring radii of the Cassini ISS rows that give -0.001.
 
 In COISS_1001 to COISS_2021, 36,929 rows give ``MINIMUM_RING_RADIUS`` = -0.001
 (SETI/rms-data-projects#253 item 6). The column is the smallest radius at which a line of
@@ -15,12 +15,19 @@ where the frame contains the center, the minimum is 0, which the marker stands f
 For each -0.001 row of each volume, this script decides with rms-host-cassini whether
 the frame contains the center of Saturn or, in COISS_1xxx, of Jupiter or Saturn: whether
 the direction from the camera to the center at mid-exposure falls within the field of
-view, in front of the camera. It writes the rows that do into a CSV file for
-COISS_xxxx.py, with the new value 0 and an empty reason, which COISS_xxxx.py supplies, so
-that the correction run needs no SPICE kernels. The rows that do not, and those with no
-pointing, keep -0.001; with ``--others`` they are listed in a second CSV file, with the
-minimum radius along the frame's edge where the frame meets the plane in front of the
-camera.
+view, in front of the camera. Where it does, the minimum is 0. Where the kernels give no
+pointing, or put the center just outside the frame, but the row's target is the planet
+and the index's own ``PLANET_CENTER`` puts it inside, the minimum is 0 as well: the
+index's other geometry was computed with that pointing. Otherwise the -0.001 went with a
+center just outside the frame (up to a tenth of its width), and the minimum is the
+smallest radius along the frame's edge, sampled every pixel, at which the frame meets
+the plane in front of the camera; it is written with eight significant digits, as the
+index writes its radii.
+
+The values go into a CSV file for COISS_xxxx.py, with an empty reason, which
+COISS_xxxx.py supplies, so that the correction run needs no SPICE kernels. A row that
+none of these settles keeps -0.001; with ``--others`` such rows are listed in a second
+CSV file.
 
 Run this again only if the holdings or the kernels change.
 
@@ -55,7 +62,7 @@ OTHER_FIELDS = ['volume', 'key', 'target', 'status', 'planet', 'edge_minimum']
 
 #===============================================================================
 def main() -> None:
-    """Write the CSV of the rows whose frame contains the planet's center."""
+    """Write the CSV of the new values."""
     parser = argparse.ArgumentParser(description=__doc__.partition('\n')[0])
     parser.add_argument('metadata', type=Path,
                         help='the metadata directory holding COISS_1xxx and COISS_2xxx')
@@ -73,10 +80,10 @@ def main() -> None:
     with multiprocessing.get_context('spawn').Pool(args.jobs) as pool:
         results = pool.map(_volume, labels, chunksize=1)
 
-    rows = [row for zeros, _ in results for row in zeros]
+    rows = [row for values, _ in results for row in values]
     others = [row for _, rest in results for row in rest]
     _write(args.out_csv, FIELDS, rows)
-    print(f'{len(rows)} rows of 0 written to {args.out_csv}', file=sys.stderr)
+    print(f'{len(rows)} values written to {args.out_csv}', file=sys.stderr)
     if args.others is not None:
         _write(args.others, OTHER_FIELDS, others)
     print(f'{len(others)} rows left at {MARKER}', file=sys.stderr)
@@ -84,43 +91,54 @@ def main() -> None:
 
 #===============================================================================
 def _volume(label: Path) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
-    """The rows of one volume whose frame contains the center, and the others."""
+    """The new values of one volume's -0.001 rows, and the rows none settles."""
     warnings.filterwarnings('ignore')
     CassiniISS.initialize()
     volume = label.parent.name
     table = FixedTable.read(label, key_columns=('FILE_NAME',))
-    marked = {table.key(i)[0]: table.field(i, 'TARGET_NAME')[0]
+    marked = {table.key(i)[0]: (table.field(i, 'TARGET_NAME')[0],
+                                tuple(float(x) for x in table.field(i, 'PLANET_CENTER')))
               for i in range(len(table.rows)) if table.field(i, COLUMN)[0] == MARKER}
-    zeros: list[dict[str, str]] = []
+    values: list[dict[str, str]] = []
     others: list[dict[str, str]] = []
     if len(marked) == 0:
-        return zeros, others
+        return values, others
     planets = ('JUPITER', 'SATURN') if volume < 'COISS_2' else ('SATURN',)
     seen = set()
     observations: Any = CassiniISS.from_index(label, filter={'FILE_NAME': set(marked)})
     for obs in observations:
         key = obs.dict['FILE_NAME']
         seen.add(key)
+        target, (line, sample) = marked[key]
+        nu, nv = obs.fov.uv_shape.vals
+        indexed = target in planets and 0 <= line <= nv and 0 <= sample <= nu
+        status = 'center not in frame'
         try:
             found = [(planet, *_frame_geometry(obs, planet)) for planet in planets]
         except Exception as e:  # SPICE gives no pointing
-            others.append({'volume': volume, 'key': key, 'target': marked[key],
-                           'status': f'no geometry: {str(e)[:60]}', 'planet': '',
-                           'edge_minimum': ''})
+            found = []
+            status = f'no geometry: {str(e)[:60]}'
+        if any(f[1] for f in found) or indexed:
+            values.append(_row(volume, key, '0'))
             continue
-        inside = [f for f in found if f[1]]
-        if len(inside) > 0:
-            zeros.append({'volume': volume, 'key': key, 'column': COLUMN, 'old': MARKER,
-                          'new': '0', 'reason': ''})
-        else:
-            planet, _, edge = min(found, key=lambda f: np.inf if f[2] is None else f[2])
-            others.append({'volume': volume, 'key': key, 'target': marked[key],
-                           'status': 'center not in frame', 'planet': planet,
-                           'edge_minimum': '' if edge is None else f'{edge:.3f}'})
+        edges = [f[2] for f in found if f[2] is not None]
+        if len(edges) > 0:
+            values.append(_row(volume, key, f'{min(edges):.8g}'))
+            continue
+        others.append({'volume': volume, 'key': key, 'target': target, 'status': status,
+                       'planet': '', 'edge_minimum': ''})
     if seen != set(marked):
         raise ValueError(f'{volume}: rows not read: {sorted(set(marked) - seen)}')
-    print(f'{volume}: {len(zeros)} of {len(marked)} contain the center', file=sys.stderr)
-    return zeros, others
+    print(f'{volume}: {sum(v["new"] == "0" for v in values)} of {len(marked)} give 0, '
+          f'{sum(v["new"] != "0" for v in values)} an edge minimum', file=sys.stderr)
+    return values, others
+
+
+#===============================================================================
+def _row(volume: str, key: str, new: str) -> dict[str, str]:
+    """One CSV row, its reason left to COISS_xxxx.py."""
+    return {'volume': volume, 'key': key, 'column': COLUMN, 'old': MARKER, 'new': new,
+            'reason': ''}
 
 
 #===============================================================================
