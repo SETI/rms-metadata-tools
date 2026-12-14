@@ -227,6 +227,18 @@ def test_create_cumulative_indexes_fires_five_cat_rows(
                      ('IndexTable', 'index')]
 
 
+def test_create_cumulative_indexes_skips_supplement_without_template(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, silent_logger: None) -> None:
+    """A host with no supplemental index template (e.g. COISS) gets no cumulative one."""
+    calls: list[Any] = []
+    monkeypatch.setattr(cum, '_cat_rows',
+                        lambda *a, **k: calls.append(type(a[4]).__name__))
+    args = argparse.Namespace(output_dir=str(tmp_path / 'COISS_2xxx' / 'COISS_2999'),
+                              volumes=None, exclude=None, labels=False)
+    cum.create_cumulative_indexes('COISS_xxxx_supplemental_index', args=args)
+    assert calls == ['SkyTable', 'BodyTable', 'RingTable', 'InventoryTable']
+
+
 def test_create_cumulative_indexes_uses_args_exclude_over_parameter(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, silent_logger: None) -> None:
     """A user-supplied --exclude (args.exclude) must override the exclude= parameter."""

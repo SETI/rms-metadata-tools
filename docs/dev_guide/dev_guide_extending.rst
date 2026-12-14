@@ -21,7 +21,10 @@ is to copy the Galileo SSI host and adapt it:
    and ``<HOST>_supplemental_index.lbl``. Copy them from an existing host, edit
    ``host_defs.lbl`` (below), and define the supplemental metadata in the
    supplemental template. The summary and inventory tables are labeled from the
-   templates all hosts share.
+   templates all hosts share. A host with no index stage, one whose existing
+   supplemental indexes are used as they are (e.g. ``COISS_xxxx``), omits the
+   supplemental template; the cumulative stage then skips the supplemental
+   index.
 
 ``host_defs.lbl`` states the mission and instrument keywords that appear in
 every label, and defines the values the shared summary templates

@@ -194,15 +194,23 @@ def create_cumulative_indexes(template_name: str,
     volume_glob = util.get_volume_glob(volume_tree.name)
 
     # Build the cumulative tables
-    tables = [
+    tables: list[com.Table] = [
         geom.SkyTable(level='summary'),
         # geom.SunTable(level='summary') would go here; not yet wired in
         # (see geometry_support.tables.SunTable).
         geom.BodyTable(level='summary'),
         geom.RingTable(level='summary'),
         geom.InventoryTable(),
-        idx.IndexTable(qualifier='supplemental'),
     ]
+
+    # A host with no index stage (e.g. COISS) has no supplemental index template;
+    # its supplemental indexes, cumulative included, are those in the holdings.
+    if FCPath(template_path).is_file():
+        tables.append(idx.IndexTable(qualifier='supplemental'))
+    else:
+        logger.info('No supplemental index template %s; supplemental index skipped.',
+                    template_path)
+
     for table in tables:
         _cat_rows(volume_tree, cumulative_dir, template_path, volume_glob,
                   table, exclude=exclude, volumes=volumes,
