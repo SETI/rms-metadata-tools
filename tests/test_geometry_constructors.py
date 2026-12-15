@@ -184,6 +184,22 @@ def test_select_bodies_no_primary_uses_selections(monkeypatch: pytest.MonkeyPatc
     assert set(result) == {'IO', 'EUROPA'}
 
 
+def test_select_bodies_never_selects_the_sun(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Sun target is not selected: oops cannot evaluate backplanes on its surface."""
+    monkeypatch.setattr(oops.Body, 'exists', staticmethod(lambda name: True))
+    fake_bodies = {'SUN': types.SimpleNamespace(children=[]),
+                   'SATURN': types.SimpleNamespace(children=[])}
+    monkeypatch.setattr(bodies_mod, 'get_bodies_registry', lambda: fake_bodies)
+    # The Sun is its own system, so the target block would add it twice over.
+    monkeypatch.setattr(bodies_select, 'get_system', lambda body: body)
+    monkeypatch.setattr(bodies_select, 'inventory',
+                        lambda record, bodies: list(bodies))
+    record = types.SimpleNamespace(primary='SATURN', selections=[], secondaries=[],
+                                   additions=['SUN'], target='SUN')
+    result = bodies_select.select_bodies(record, fake_bodies)  # type: ignore[arg-type]
+    assert result == ['SATURN']
+
+
 #===============================================================================
 # Record.__init__
 #===============================================================================

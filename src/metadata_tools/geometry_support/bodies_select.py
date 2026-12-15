@@ -139,6 +139,8 @@ def select_bodies(record: 'Record', bodies: dict[str, Any]) -> list[str]:
        5. If the target is a satellite, the parent is included.
        6. Additions are included whenever they intersect the FOV, regardless of
           the primary.
+       7. The Sun is never included, not even as the target: oops cannot evaluate
+          a backplane on the Sun's surface (see ``tables.SunTable``).
 
     Parameters:
         record: The geometry record.
@@ -188,7 +190,8 @@ def select_bodies(record: 'Record', bodies: dict[str, Any]) -> list[str]:
     bodies_order = {name: i for i, name in enumerate(bodies_mod.get_bodies_registry())}
     body_names.sort(key=lambda name: bodies_order.get(name, len(bodies_order)))
 
-    return [body_name for body_name in body_names if oops.Body.exists(body_name)]
+    return [body_name for body_name in body_names
+            if body_name != 'SUN' and oops.Body.exists(body_name)]
 
 #===============================================================================
 def get_system(body: str) -> str | None:
