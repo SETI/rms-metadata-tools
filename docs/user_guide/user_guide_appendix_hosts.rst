@@ -38,9 +38,11 @@ The Galileo Solid-State Imaging (SSI) host.
 
 The host's mission table maps spacecraft-clock ranges to the primary body and
 the bodies of interest for the Venus, Earth, SL9, and Jupiter phases of the
-mission. Calibration and similar observations are excluded by the host's
-exception patterns. These details live in the host's ``geometry_config.py`` and
-are described, as an extension example, in
+mission. Calibration and similar observations match the host's exception
+patterns, which give them no primary and no bodies of interest: they keep
+their inventory and sky rows, but get no ring rows, and body rows only for a
+target that is itself a body. These details live in the host's
+``geometry_config.py`` and are described, as an extension example, in
 :doc:`/dev_guide/dev_guide_extending`.
 
 Cassini ISS (``COISS_xxxx``)
@@ -117,8 +119,10 @@ volume ID ``VGISS_<P><S><NN>``, the digit ``S`` names the spacecraft (``1`` or
 Each collection holds the images of both spacecraft, whose clocks cannot be
 compared, so the host's mission table is keyed by time: one row for each
 planet, spanning both spacecraft's encounters there. Calibration frames (the
-targets ``DARK``, ``CAL LAMPS``, and ``PLAQUE``) are excluded by a predicate,
-since the Voyager index has no ``OBSERVATION_ID``.
+targets ``DARK``, ``CAL LAMPS``, and ``PLAQUE``) are recognized by an exception
+predicate on ``TARGET_NAME``, since the Voyager index has no ``OBSERVATION_ID``.
+They get no primary and no bodies of interest, and their targets are not
+bodies, so they keep only their inventory and sky rows.
 
 Each image is archived as several products; the geometry describes the raw
 image, and reads the volume's raw-image index, which has one row per image,
