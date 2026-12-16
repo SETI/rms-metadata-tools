@@ -105,18 +105,19 @@ and may override two engine defaults:
        """Compute the START_TIME column for one data product."""
        ...
 
-``geometry_config.py`` must provide the spacecraft ID, default selection, the
-body-selection ``MISSION_TABLE`` (and its ``EXCEPTIONS``), and the
-``from_index`` reader:
+``geometry_config.py`` must provide the default selection, the body-selection
+``MISSION_TABLE`` (and its ``EXCEPTIONS``), the ``from_index`` reader, which
+returns an iterator over the volume's observations, and,
+if any mission-table row is keyed by spacecraft clock, the spacecraft ID:
 
 .. code-block:: python
 
    from host_<mission>.oops import <Instrument>
 
-   SC = -77                       # NAIF spacecraft ID
+   SC = -77                       # NAIF spacecraft ID (for SCLK-keyed rows)
    selection = 'S'
-   MISSION_TABLE = [ ... ]        # SCLK ranges -> primary, secondaries, ...
-   EXCEPTIONS = [ ... ]           # regexes/predicates excluded from the SCLK test
+   MISSION_TABLE = [ ... ]        # SCLK or time ranges -> primary, secondaries, ...
+   EXCEPTIONS = [ ... ]           # regexes/predicates excluded from the range test
 
    def from_index(index_filename, supplemental_index_filename=None):
        return <Instrument>.from_index(index_filename)
@@ -139,6 +140,20 @@ moons of the giant planets are numerous and their number keeps growing.
 the regular ones are: reachable by the mission table's selections, listed in the
 inventory, and ordered with their siblings. Each must be a child of one of the
 engine's planets, or the registry refuses it.
+
+Each row of the mission table is keyed either by spacecraft clock, with two
+clock-count strings, or by time, with two ISO dates or times (UTC); one table may
+hold both. A collection that mixes spacecraft, such as Voyager's, keys its rows
+by time, since the clocks of different spacecraft cannot be compared, and then
+needs no ``SC``:
+
+.. code-block:: python
+
+   MISSION_TABLE = [
+     ('JUPITER ', ('1978-12-01', '1979-08-01'), EXCEPTIONS, 'JUPITER', [],
+      JUPITER_MOONS, []),
+     ('SATURN  ', ('1980-08-01', '1981-10-01'), EXCEPTIONS, 'SATURN', [],
+      SATURN_MOONS, [])]
 
 The border to allow around a field of view is not set in ``geometry_config.py``
 but in ``host_config.py``, since the labels state it too. It reflects the uncertainty

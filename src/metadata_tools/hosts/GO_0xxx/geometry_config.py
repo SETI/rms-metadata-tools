@@ -3,6 +3,7 @@
 This module defines the mission table and other settings used to compute geometry
 tables for the GO_0xxx collection.
 """
+from collections.abc import Iterator
 from typing import Any
 
 from host_galileo.oops import GalileoSSI
@@ -84,11 +85,11 @@ MISSION_TABLE: list[Any] = [
                                                                                    ['SATURN'])]
 
 #=========================================================================================
-def from_index(index_filename: Any, supplemental_index_filename: Any = None) -> list[Any]:
-    """Return one observation per index row with a nonzero exposure.
+def from_index(index_filename: Any, supplemental_index_filename: Any = None) -> Iterator[Any]:
+    """Return an iterator over the observations of the index rows with a nonzero exposure.
 
     The host returns an observation for every row. Zero-exposure rows are dropped
-    here, so the geometry tables hold the same rows as before.
+    here, as the rows stream, so the geometry tables hold the same rows as before.
 
     Parameters:
         index_filename: Path to the label of the index file.
@@ -96,8 +97,8 @@ def from_index(index_filename: Any, supplemental_index_filename: Any = None) -> 
             if any.
 
     Returns:
-        The observations of the index, in row order, less those with zero exposure.
+        An iterator over the observations of the index, in row order, less those with zero exposure.
     """
     observations = GalileoSSI.from_index(index_filename,
                                          supplement=supplemental_index_filename)
-    return [observation for observation in observations if observation.texp != 0]
+    return (observation for observation in observations if observation.texp != 0)

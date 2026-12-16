@@ -36,9 +36,12 @@ Suite
 :class:`~metadata_tools.geometry_support.suite.Suite` reads the volume's
 observations through the host's ``from_index`` hook, starts the volume's cache
 of FOV meshgrids, and builds the table list: an inventory table plus the sky,
-ring, and body tables. It loops over observations, building one
-:class:`~metadata_tools.geometry_support.record.Record` each and dispatching it
-to every table. A ``RuntimeError`` is raised if a volume contains more than one
+ring, and body tables. The hook returns an iterator, and the suite streams it:
+each index row is read as its record is built, so a volume's observations are
+never all held at once. The progress total comes from the ``ROWS`` of the index
+label. For each observation the suite builds one
+:class:`~metadata_tools.geometry_support.record.Record` and dispatches it to
+every table. A ``RuntimeError`` is raised if a volume contains more than one
 index file.
 
 Record and prep
@@ -333,12 +336,15 @@ Body selection
 
 The candidates come from the host's **mission table**
 (``MISSION_TABLE`` in ``geometry_config.py``): one row per mission phase, giving
-an SCLK range, exception patterns for observations to skip, and that phase's
-primary, secondaries, selections, and additions.
-:func:`~metadata_tools.geometry_support.formats.get_mission_table` converts the
-SCLK strings to ticks once per host and caches the result (the conversion needs
-SPICE), and :func:`~metadata_tools.geometry_support.bodies_select.get_primary`
-picks the row whose SCLK range contains the observation's clock count — an
+a range, exception patterns for observations to skip, and that phase's
+primary, secondaries, selections, and additions. A range is keyed either by
+spacecraft clock (two count strings) or by time (two ISO dates or times, UTC);
+a collection of more than one spacecraft keys its rows by time.
+:func:`~metadata_tools.geometry_support.formats.get_mission_table` converts each
+range once per host to a :class:`~metadata_tools.util.MissionRange` in clock
+ticks or TDB seconds and caches the result (the clock conversion needs SPICE),
+and :func:`~metadata_tools.geometry_support.bodies_select.get_primary` picks the
+first row whose range contains the observation's clock count or start time — an
 observation matching a row's exceptions gets no primary and is written with
 null geometry.
 

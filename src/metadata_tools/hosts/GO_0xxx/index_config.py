@@ -59,11 +59,10 @@ def _event_tai(label_path: str | Path | FCPath,
 def _start_tai_from_sclk(label_dict: dict[str, Any]) -> float:
     """Derive the start of the exposure from the spacecraft clock count in a label.
 
-    The Galileo SSI host does the conversion, including the shutter delay and the
-    one-frame offset of an EXTENDED exposure. The conversion is private to the host,
-    which offers no public equivalent, but the alternative is to duplicate its clock
-    model here. The host is imported here, on first use, so ordinary index runs stay
-    free of oops; it furnishes only the leapseconds and Galileo SCLK kernels.
+    The Galileo SSI host does the conversion (``GalileoSSI.tstart_from_sclk``),
+    including the shutter delay and the one-frame offset of an EXTENDED exposure. The
+    host is imported here, on first use, so ordinary index runs stay free of oops; it
+    furnishes only the leapseconds and Galileo SCLK kernels.
 
     Parameters:
         label_dict: Dictionary containing the PDS label fields. It must give
@@ -74,9 +73,7 @@ def _start_tai_from_sclk(label_dict: dict[str, Any]) -> float:
     """
     from host_galileo.oops import GalileoSSI
 
-    # The host's type stub leaves out its private members
-    return float(julian.tai_from_tdb(
-        GalileoSSI._tstart_from_sclk(label_dict)))  # type: ignore[attr-defined]
+    return float(julian.tai_from_tdb(GalileoSSI.tstart_from_sclk(label_dict)))
 
 #=========================================================================================
 def _spacecraft_clock_start_count_from_label(label_dict: dict[str, Any]) -> str:
