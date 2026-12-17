@@ -85,9 +85,21 @@ $END_IF
     angular quantities that cycle from 360 degrees to zero, the tabulated
     minimum can be numerically greater than the maximum.
 
+    Gridded quantities are evaluated only at the sampled pixels, so a
+    tabulated maximum can fall short of the true maximum within the field of
+    view, and a tabulated minimum can exceed the true minimum. The difference
+    is largest where a quantity changes rapidly from pixel to pixel, such as
+    near a limb, and for bodies that span few pixels. A pole of a body that
+    is visible is the exception: its latitude is tabulated exactly, and the
+    body's longitudes then span every value.
+
     Occasionally, SPICE pointing information is unavailable for the time at
-    which an observation was taken. When this situation occurs, no row has
-    been added to the file.
+    which an observation was taken. When this situation occurs, the $product$
+    has rows only for the body identified by the SYSTEM_NAME keyword and for
+    any targeted body, since the moons in view cannot be determined. In those
+    rows, every quantity that depends on the pointing holds the NULL_CONSTANT;
+    gridless quantities, which depend only on the positions of the spacecraft,
+    the body and the Sun, are still tabulated where they can be computed.
 
 $IF(FOV_BORDER)
     To accommodate pointing uncertainty, the $instrument$ field of view has
