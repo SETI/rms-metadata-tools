@@ -47,10 +47,21 @@ jobs:
         run: |
           python -m pyroma .
 
+      # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) is accepted: every pillow release,
+      # 13.0.0 included, is listed as affected and none is fixed. The defect is in
+      # ImageMath (integer divide and modulo trap on INT32_MIN and -1), which
+      # nothing here calls. Drop the ignore once pillow ships a fix.
+      # CVE-2026-144963 and CVE-2026-144966 are docutils' (fixed in 0.23.1): TeX and
+      # HTML injection by whoever writes the reStructuredText being converted.
+      # docutils comes in only through Sphinx and pyroma, which read this repo's
+      # own docs and README. Sphinx accepts docutils 0.23 only from 9.2, which
+      # needs Python 3.13, and this job runs 3.11. Drop these ignores when the job
+      # moves to 3.13 or newer.
       - name: pip-audit (dependency vulnerabilities)
         run: |
           python -m pip install --upgrade pip setuptools
-          pip-audit --skip-editable
+          pip-audit --skip-editable --ignore-vuln CVE-2026-137940 \
+            --ignore-vuln CVE-2026-144963 --ignore-vuln CVE-2026-144966
 
       - name: Sphinx
         run: |
